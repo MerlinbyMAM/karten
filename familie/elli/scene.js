@@ -2,7 +2,7 @@
 // Spiele: Kugeln retten (die Katze stupst die gedruckten Kugeln an, festhalten oder auffangen),
 //         Katze streicheln (Schnurr-o-Meter), Kätzchen suchen (lugt hinter Geschenken, Sessel, Fensterbank hervor).
 import { startFamily } from '../core3d.js?v=1';
-import { addTierlauf, addRaumModus } from '../tierlauf.js?v=4';
+import { addTierlauf, addRaumModus } from '../tierlauf.js?v=5';
 const A = await (await fetch('assets.json?v=1')).json();
 const COL = { rot: 0xc8202a, gold: 0xe0b040, gruen: 0x1f6f66, silber: 0xd8d8e0 };
 const N = (f) => 440 * Math.pow(2, (f - 69) / 12);
@@ -138,7 +138,7 @@ function verstecken(dt, ctx){ S.next -= dt; const lvl = Math.min(1, S.score/12);
   }
   function done(){ S.peek = null; S.kitten.visible = false; S.kitten.material.opacity = 1; S.next = .5 + Math.random()*1.1 - lvl*.3; }
 }
-addTierlauf(game, { glb: '../tiere/katze.glb?v=1', accent: '#f3d08b', button: '#a3263a', faceIcon: '😺', furLen: .016, furRep: 620, loadText: 'Die Katze streckt sich und wacht auf …',
+addTierlauf(game, { glb: '../tiere/katze.glb?v=2', gait: { w: .30, t: .96, g: 2.46 }, accent: '#f3d08b', button: '#a3263a', faceIcon: '😺', furLen: .016, furRep: 620, loadText: 'Die Katze streckt sich und wacht auf …',
   hint: 'Joystick: laufen (weiter drücken = schneller) · ⤴ springen · 😺 Mimik. Spring durch alle 8 Ringe und fang 5× das Wollknäuel!', realLen: .45,
   winEmoji: '🐈💕', winTitle: 'Miau-gnifique!', winText: 'Schneller als jede Katze im Treppenhaus – frohe Weihnachten, Schwesterherz! 🎄' });
 const ctx = startFamily({ id: 'elli', title: 'Für mein Schwesterherz', sub: 'Frohe Weihnachten! Deine Katze hat unterm Christbaum ein bisschen Chaos vor …', emoji: '🐈🎄💕', accent: '#f3d08b', button: '#a3263a', bg: '#0e1424', melody: MEL, tempo: .4, v: 1,

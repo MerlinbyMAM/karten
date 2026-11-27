@@ -147,10 +147,10 @@ export function addTierlauf(game, opt){
     const pil = new T.Mesh(new T.SphereGeometry(.32, 20, 14).scale(1, .75, .35), std(0xe8c27a)); pil.position.set(.25, 1.0, -1.1); pil.rotation.y = -1.3; sofa.add(pil);
     TL.obs.push({ x0: 4.4, x1: 5.8, z0: -2.1, z1: 2.1, h: .75 });
     // Karte steht im Raum – daraus springt das Tier
-    const card = new T.Group(); card.position.set(0, 0, -3.1); R.add(card); TL.cardPos = new T.Vector3(0, 0, -3.1);
+    const card = new T.Group(); card.position.set(0, 0, -5.45); R.add(card); TL.cardPos = new T.Vector3(0, 0, -5.45);
     const cm = new T.Mesh(new T.PlaneGeometry(1.05, 1.575), new T.MeshBasicMaterial({ map: C.tex(C.cfg.karte || 'karte.jpg') })); cm.position.y = .86; cm.rotation.x = -.12; card.add(cm); TL.cardMesh = cm;
     const back = new T.Mesh(new T.BoxGeometry(1.09, 1.615, .02), std(0xf4ead8)); back.position.set(0, .86, -.012); back.rotation.x = -.12; card.add(back);
-    TL.obs.push({ x0: -.6, x1: .6, z0: -3.25, z1: -2.95, h: 1.6 });
+    TL.obs.push({ x0: -.6, x1: .6, z0: -5.65, z1: -5.25, h: 1.6 });
     TL.bounds = { x0: -5.65, x1: 5.65, z0: -5.65, z1: 5.65 };
   }
 
@@ -191,8 +191,8 @@ export function addTierlauf(game, opt){
     TL.rings.forEach((r, i) => { r.done = false; r.pop = 0; r.g.visible = true; r.g.scale.setScalar(1); const p = r.base.clone(); if(st !== 'flat'){ const a = i/8*Math.PI*2 + .3, d = (i%2 ? 2.2 : 1.5)*(st === 'xr' ? 1.25 : .9); p.x = Math.cos(a)*d; p.z = Math.sin(a)*d; r.g.rotation.y = -a; } r.g.position.copy(p); r.side = 0; });
     const b = TL.ball; b.p.set(st === 'flat' ? 1.8 : 1.2, .15, st === 'flat' ? .6 : 1.2); b.v.set(0, 0, 0); b.cool = 0;
     // Tier: startet in der Karte
-    TL.pos = st === 'flat' ? new T.Vector3(0, .55, -3.0) : new T.Vector3(0, -.6, 0); TL.vy = 0; TL.yaw = 0; TL.speed = 0; TL.air = false; TL.ground = 0;
-    TL.intro = 0; TL.introFrom = TL.pos.clone(); TL.introTo = st === 'flat' ? new T.Vector3(0, 0, -1.6) : new T.Vector3(0, 0, .9);
+    TL.pos = st === 'flat' ? new T.Vector3(0, .55, -5.35) : new T.Vector3(0, -.6, 0); TL.vy = 0; TL.yaw = 0; TL.speed = 0; TL.air = false; TL.ground = 0;
+    TL.intro = 0; TL.introFrom = TL.pos.clone(); TL.introTo = st === 'flat' ? new T.Vector3(0, 0, -3.95) : new T.Vector3(0, 0, .9);
     TL.shot = null; TL.idleT = 0; TL.blinkT = 1.5; TL.blink = 0; TL.squint = 0; TL.jawT = 0; TL.score = 0; TL.balls = 0; TL.t = 0; TL.camYaw = TL.stage === 'flat' ? Math.PI : 0; TL.cp = null; TL.won = false;
     TL.animal.visible = true; TL.animal.scale.setScalar(.05); TL.on = true; TL.air = true; C.snowAmount = st === 'flat' ? 0 : 1;
     for(const n of ['sprung', 'fauchen', 'putzen', 'sitzen', 'strecken']) TL.A[n] && TL.A[n].stop();
@@ -209,11 +209,13 @@ export function addTierlauf(game, opt){
   function oneShot(name, from = 0, ts = 1, fade = .12){ const a = TL.A[name]; if(!a) return; if(TL.shot && TL.shot.a !== a) TL.shot.a.fadeOut(fade);
     a.reset(); a.enabled = true; a.setEffectiveTimeScale(ts); a.time = from*a.getClip().duration; a.setEffectiveWeight(1); a.fadeIn(fade); a.play(); TL.shot = { a, name, t: 0, len: (a.getClip().duration*(1 - from))/ts }; }
   function endShot(f = .25){ if(!TL.shot) return; TL.shot.a.fadeOut(f); TL.shot = null; }
-  function locomotion(v, k){ const A = TL.A, cl = (x) => Math.max(0, Math.min(1, x));
-    let wi = cl(1 - v/.25), ww = v < .6 ? cl(v/.6) : cl((1.3 - v)/.7), wt = v < 1.3 ? cl((v - .6)/.7) : cl((2.3 - v)/1), wg = cl((v - 1.3)/1);
+  // Gangarten nach Bewegungsstudien: Geschwindigkeit je Gang (in Tierlängen/s) aus Schrittlänge und Takt der Blender-Zyklen → Pfoten rutschen nicht
+  const GV = opt.gait || { w: .30, t: .96, g: 2.46 };
+  function locomotion(v, k){ const A = TL.A, cl = (x) => Math.max(0, Math.min(1, x)), g = GV;
+    let wi = cl(1 - v/(g.w*.45)), ww = v < g.w ? cl(v/g.w) : cl((g.t - v)/(g.t - g.w)), wt = v < g.t ? cl((v - g.w)/(g.t - g.w)) : cl((g.g - v)/(g.g - g.t)), wg = cl((v - g.t)/(g.g - g.t));
     const s = wi + ww + wt + wg || 1; [wi, ww, wt, wg] = [wi/s, ww/s, wt/s, wg/s];
     A.stehen.setEffectiveWeight(wi*k); A.schritt.setEffectiveWeight(ww*k); A.trab.setEffectiveWeight(wt*k); A.galopp.setEffectiveWeight(wg*k);
-    A.schritt.setEffectiveTimeScale(Math.max(.5, Math.min(1.6, v/.55))); A.trab.setEffectiveTimeScale(Math.max(.6, Math.min(1.5, v/1.3))); A.galopp.setEffectiveTimeScale(Math.max(.7, Math.min(1.4, v/2.8))); }
+    A.schritt.setEffectiveTimeScale(Math.max(.45, Math.min(1.7, v/g.w))); A.trab.setEffectiveTimeScale(Math.max(.6, Math.min(1.5, v/g.t))); A.galopp.setEffectiveTimeScale(Math.max(.75, Math.min(1.25, v/g.g))); }
   // Mimik direkt an den Knochen: Blinzeln, Augen zukneifen, Maul, Kopf schaut zum Ball
   const _q = () => new T.Quaternion();
   function worldRot(bone, axis, ang){ if(!bone || !ang) return; const pq = bone.parent.getWorldQuaternion(_q()), r = _q().setFromAxisAngle(axis, ang); bone.quaternion.premultiply(pq.clone().invert().multiply(r).multiply(pq)); }
@@ -246,7 +248,7 @@ export function addTierlauf(game, opt){
     const cam = C.camera; const cp = new T.Vector3().setFromMatrixPosition(cam.matrixWorld), cf = new T.Vector3(0, 0, -1).transformDirection(cam.matrixWorld);
     const a0 = W.worldToLocal(cp.clone()), a1 = W.worldToLocal(cp.clone().add(cf)); let cfx = a1.x - a0.x, cfz = a1.z - a0.z; const cfl = Math.hypot(cfx, cfz) || 1; cfx /= cfl; cfz /= cfl;
     const dx = cfx*s.y - cfz*s.x, dz = cfz*s.y + cfx*s.x;
-    const vmax = 3.0, want = s.l*vmax;
+    const vmax = GV.g*1.05, want = s.l*vmax;
     if(s.l > .08){ TL.idleT = 0; let dy = Math.atan2(dx, dz) - TL.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); TL.yaw += Math.max(-1, Math.min(1, dy))*Math.min(1, dt*7)*(TL.air ? .4 : 1);
       if(TL.shot && TL.shot.name !== 'sprung') endShot(.2); }
     else TL.idleT += dt;
@@ -288,8 +290,8 @@ export function addTierlauf(game, opt){
   }
   function follow(dt){ const cam = C.camera; if(TL.camFix){ cam.position.copy(TL.camFix.p); cam.lookAt(TL.camFix.l); return; }
     // eigene Kameraposition merken (ein Größenwechsel des Fensters setzt die Kamera sonst zurück)
-    if(!TL.cp || TL.intro < .05) TL.cp = new T.Vector3(0, 1.25, .6);
-    if(TL.intro < 1){ const k = TL.intro; TL.cp.lerp(new T.Vector3(0, 1.25, .6), Math.min(1, dt*2)); cam.position.copy(TL.cp); cam.lookAt(TL.pos.x, .55, TL.pos.z - .4*(1 - k)); return; }
+    if(!TL.cp || TL.intro < .05) TL.cp = new T.Vector3(0, 1.25, -1.75);
+    if(TL.intro < 1){ const k = TL.intro; TL.cp.lerp(new T.Vector3(0, 1.25, -1.75), Math.min(1, dt*2)); cam.position.copy(TL.cp); cam.lookAt(TL.pos.x, .55, TL.pos.z - .4*(1 - k)); return; }
     let d = TL.yaw - TL.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); TL.camYaw += d*Math.min(1, dt*(TL.speed > .3 ? 1.6 : 0));
     const tgt = new T.Vector3(TL.pos.x, TL.pos.y*.6 + .4, TL.pos.z); const want = new T.Vector3(tgt.x - Math.sin(TL.camYaw)*2.35, 1.2 + TL.pos.y*.4, tgt.z - Math.cos(TL.camYaw)*2.35);
     want.x = Math.max(-5.7, Math.min(5.7, want.x)); want.z = Math.max(-5.7, Math.min(5.7, want.z)); TL.cp.lerp(want, Math.min(1, dt*4)); cam.position.copy(TL.cp); cam.lookAt(tgt); }
