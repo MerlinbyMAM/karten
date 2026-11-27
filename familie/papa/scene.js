@@ -6,7 +6,7 @@ import { startFamily } from '../core3d.js?v=1';
 const A = await (await fetch('assets.json?v=1')).json();
 const IW = 1152;
 let T, S = {}, C;
-const G = 6, THR = 6.5, DRAG = .12, VS = 1.7, VMAX = 9, ROOM = 26, CEIL = 16;
+const G = 6, THR = 8, DRAG = .12, VS = 1.7, VMAX = 9, ROOM = 26, CEIL = 16;
 // ---------- Knüppel (DOM) ----------
 const stickCss = `.stk{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#ffffff1a,#ffffff08 70%);border:2px solid #ffffff55;z-index:7;display:none;touch-action:none}
 .stk.l{left:14px}.stk.r{right:14px}.stk i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9d6e6 60%,#7f93ad);box-shadow:0 3px 10px #0008}
@@ -95,7 +95,7 @@ const game = {
     clearObjs(); resetFlight(false); S.phase = 'lift'; S.liftT = 0;
     if(mode === 'rund'){ makeThermals(); makeRings(); ctx.hint('Mode 1 – links: Höhe und Seite, rechts: Gas und Quer. Flieg durch die goldenen Ringe – Thermik (Funkeln) trägt dich nach oben!', 6500); }
     if(mode === 'post'){ makeThermals(); nextHouse(); ctx.hint('Flieg tief über das Dorf und wirf mit 🎁 die Geschenke in den leuchtenden Kamin!', 5500); }
-    if(mode === 'landung'){ ctx.hint('Motor aus! Gleite die beleuchtete Landebahn entlang und setz sanft im Kranz auf. Der Schatten zeigt dir die Höhe.', 5500); }
+    if(mode === 'landung'){  }
     sticks(true); hud();
   },
   update(dt, t, ctx){
@@ -141,35 +141,50 @@ function buildGlider(){
   g.userData.lights = [[0xff3040, .03, .45], [0x30ff60, .03, -.45], [0xffffff, -.42, 0]].map(([c, xx, yy]) => { const s = new T.Sprite(new T.SpriteMaterial({ map: C.glowTex, color: c, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); s.position.set(xx/1.5, yy/1.5, .02); s.scale.setScalar(.06); g.add(s); return s; });
   return g;
 }
-function resetFlight(first){ S.pos = new T.Vector3(S.printPos.x, S.printPos.y, .01); S.yaw = 0.12; S.pitch = .1; S.roll = 0; S.v = 0; S.landed = 0;
+function resetFlight(first){ S.pos = new T.Vector3(S.printPos.x, S.printPos.y, .01); S.yaw = 0.12; S.pitch = .1; S.roll = 0; S.v = 0; S.landed = 0; setQ();
   S.print.visible = true; S.print.material.opacity = 1; S.platz.visible = false; S.plane.visible = false; S.banner.visible = false; S.trail = []; if(first){ S.print.visible = false; } }
-function approachStart(){ const side = Math.random() < .5 ? 1 : -1; S.pos.set(S.kranz.x + side*10, S.kranz.y + (Math.random() - .5)*1.2, 2.6 + Math.random()*.6); S.yaw = side > 0 ? Math.PI : 0; S.pitch = -.12; S.roll = 0; S.v = 4.5;
-  S.print.visible = false; S.platz.visible = true; S.plane.visible = true; S.banner.visible = true; S.trail = []; S.target.material.opacity = .7; }
+function approachStart(){ // Queranflug weit draußen, dann selbst in den Endanflug eindrehen
+  const end = Math.random() < .5 ? 1 : -1, side = Math.random() < .5 ? 1 : -1;
+  S.pos.set(S.kranz.x + end*15, S.kranz.y + side*13, 4.2); S.yaw = side > 0 ? -Math.PI/2 : Math.PI/2; S.pitch = -.06; S.roll = 0; S.v = 4.6; setQ();
+  K.thr = .35; thrY = .3; document.querySelector('#stR i').style.transform = `translate(0px,${thrY*46}px)`; document.querySelector('#thrBar div').style.height = '35%';
+  S.print.visible = false; S.platz.visible = true; S.plane.visible = true; S.banner.visible = true; S.trail = []; S.target.material.opacity = .7;
+  C.hint('Queranflug: in Ruhe auf die Pistenachse eindrehen, dann Endanflug – mit Gas die Höhe halten, über dem Kranz Gas raus und aufsetzen.', 6000); }
 function liftOff(dt){ S.liftT += dt; const a = Math.min(1, S.liftT/1.6), e = a*a*(3 - 2*a);
   S.print.visible = a < .25; S.print.material.opacity = 1 - a*4; S.platz.visible = true; S.plane.visible = a > .12; S.banner.visible = a > .2;
-  S.pos.set(S.printPos.x + e*.6, S.printPos.y + e*.3, .01 + e*1.4); S.pitch = .35*(1 - e) + .05; S.yaw = .12 + e*.5; S.roll = -Math.sin(a*Math.PI)*.35; S.v = 1 + e*3.5;
+  S.pos.set(S.printPos.x + e*.6, S.printPos.y + e*.3, .01 + e*1.4); S.pitch = .35*(1 - e) + .05; S.yaw = .12 + e*.5; S.roll = -Math.sin(a*Math.PI)*.35; S.v = 1 + e*3.5; setQ();
   if(S.liftT < .05) C.sfx.noise(.6, .12, 800);
   if(a >= 1){ S.phase = 'fly'; K.thr = .55; thrY = -.1; document.querySelector('#stR i').style.transform = `translate(0px,${thrY*46}px)`; if(S.mode === 'landung'){ approachStart(); } } }
-function fwd(){ return new T.Vector3(Math.cos(S.yaw)*Math.cos(S.pitch), Math.sin(S.yaw)*Math.cos(S.pitch), Math.sin(S.pitch)); }
+// Lage als Quaternion (erlaubt Rollen, Loopings, Turns); yaw/pitch/roll werden daraus abgeleitet
+const AX = () => new T.Vector3(1, 0, 0), AY = () => new T.Vector3(0, 1, 0), AZ = () => new T.Vector3(0, 0, 1);
+function setQ(){ S.Q = S.Q || new T.Quaternion(); S.Q.setFromEuler(new T.Euler(S.roll, -S.pitch, S.yaw, 'ZYX')); }
+function fromQ(){ const f = AX().applyQuaternion(S.Q), u = AZ().applyQuaternion(S.Q), l = AY().applyQuaternion(S.Q);
+  S.yaw = Math.atan2(f.y, f.x); S.pitch = Math.asin(Math.max(-1, Math.min(1, f.z))); S.roll = Math.atan2(l.z, u.z); S.up = u; }
+function fwd(){ if(!S.Q) setQ(); return AX().applyQuaternion(S.Q); }
 function fly(dt){
-  const thr = S.mode === 'landung' ? 0 : K.thr;
-  S.roll += K.ail*2.4*dt; if(Math.abs(K.ail) < .1) S.roll -= S.roll*.6*dt; S.roll = Math.max(-1.25, Math.min(1.25, S.roll));
-  S.pitch += K.ele*1.5*dt*Math.cos(S.roll); S.pitch = Math.max(-1.1, Math.min(1.05, S.pitch));
-  // Stall: Nase fällt
-  if(S.v < VS){ S.pitch -= (VS - S.v)*1.8*dt; if(!S.stallWarn){ S.stallWarn = true; C.toast('Strömungsabriss!', 700); } } else S.stallWarn = false;
-  S.yaw -= (G*Math.tan(S.roll)/Math.max(1.5, S.v)*.55 + K.rud*1.7)*dt; S.roll += K.rud*.35*dt; S.slip = (S.slip || 0) + (K.rud*.25 - (S.slip || 0))*Math.min(1, dt*6);
-  S.v += (thr*THR - DRAG*S.v*S.v - G*Math.sin(S.pitch))*dt; S.v = Math.max(0, Math.min(VMAX, S.v));
-  const vel = fwd().multiplyScalar(S.v); vel.z -= .18 + (S.v < VS ? (VS - S.v)*.8 : 0); vel.z += lift(S.pos);
+  const thr = K.thr, sf = Math.max(.35, Math.min(1.3, S.v/4)), q = new T.Quaternion();
+  // Ruder wirken im Flugzeug-Koordinatensystem: Quer = Rolle, Höhe = Nicken, Seite = Gieren
+  S.Q.multiply(q.setFromAxisAngle(AX(), K.ail*3.4*sf*dt));
+  S.Q.multiply(q.setFromAxisAngle(AY(), -K.ele*2.6*sf*dt));
+  S.Q.multiply(q.setFromAxisAngle(AZ(), -K.rud*1.5*sf*dt));
+  fromQ(); const u = S.up, f = fwd();
+  // Kurvenflug: Schräglage dreht den Segler (nur in Normallage), Rückenflug ohne Effekt
+  if(u.z > .05) S.Q.premultiply(q.setFromAxisAngle(AZ(), -G*Math.sin(S.roll)*u.z/Math.max(2, S.v)*.55*dt));
+  // Strömungsabriss: Nase fällt
+  if(S.v < VS){ const ax = new T.Vector3().crossVectors(f, AZ()); if(ax.lengthSq() > 1e-4){ S.Q.premultiply(q.setFromAxisAngle(ax.normalize(), (VS - S.v)*1.6*dt)); }
+    if(!S.stallWarn){ S.stallWarn = true; C.toast('Strömungsabriss!', 700); } } else S.stallWarn = false;
   // Grenze des Fluggebiets: sanft zurückdrehen
-  const r = Math.hypot(S.pos.x, S.pos.y); if(r > ROOM){ const want = Math.atan2(-S.pos.y, -S.pos.x); let d = want - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); S.yaw += d*1.2*dt; if(!S.farWarn){ S.farWarn = 1; C.toast('Zu weit weg – zurück!', 800); } } else S.farWarn = 0;
+  const r = Math.hypot(S.pos.x, S.pos.y); if(r > ROOM){ const want = Math.atan2(-S.pos.y, -S.pos.x); let d = want - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); S.Q.premultiply(q.setFromAxisAngle(AZ(), d*1.2*dt)); if(!S.farWarn){ S.farWarn = 1; C.toast('Zu weit weg – zurück!', 800); } } else S.farWarn = 0;
+  S.Q.normalize(); fromQ(); const F = fwd();
+  S.v += (thr*THR - DRAG*S.v*S.v - G*F.z)*dt; S.v = Math.max(0, Math.min(VMAX, S.v));
+  const vel = F.clone().multiplyScalar(S.v); vel.z -= .18 + (1 - Math.max(0, S.up.z))*.45 + (S.v < VS ? (VS - S.v)*.8 : 0); vel.z += lift(S.pos)*Math.max(0, S.up.z);
   if(S.pos.z > CEIL) vel.z = Math.min(vel.z, -.3);
   S.pos.addScaledVector(vel, dt);
   // Boden
   if(S.pos.z <= .02){ const vz = vel.z, onCard = Math.abs(S.pos.x) < .55 && Math.abs(S.pos.y) < .8;
-    if(vz > -1.4 && Math.abs(S.roll) < .4 && S.v < 5.2 && S.pitch > -.35){ landing(onCard); } else crash(); }
+    if(vz > -1.4 && S.up.z > .85 && S.v < 5.2 && F.z > -.35){ landing(onCard); } else crash(); }
 }
 function lift(p){ let l = 0; for(const th of S.therm){ const d = Math.hypot(p.x - th.x, p.y - th.y); if(d < th.r) l += th.s*(1 - d/th.r)*(p.z < 12 ? 1 : .3); } return l; }
-function landing(onCard){ S.phase = 'landed'; S.landT = 2.2; S.pos.z = .02; S.pitch = 0; S.roll = 0; C.sfx.noise(.5, .15, 600);
+function landing(onCard){ S.phase = 'landed'; S.landT = 2.2; S.pos.z = .02; S.pitch = 0; S.roll = 0; setQ(); C.sfx.noise(.5, .15, 600);
   if(S.mode === 'landung'){ S.tries++; const d = Math.hypot(S.pos.x - S.kranz.x, S.pos.y - S.kranz.y); const pts = d < S.kranzR ? 100 : Math.max(0, Math.round(100 - (d - S.kranzR)*60));
     S.score += pts; C.toast(pts >= 100 ? 'Volltreffer im Kranz! +100' : pts > 0 ? 'Gelandet! +' + pts : 'Gelandet – aber weit weg', 1400); if(pts >= 100) C.sfx.win(); else C.sfx.catch(); burst(S.pos, pts >= 100 ? 30 : 10); }
   else { C.toast(onCard ? 'Schöne Landung auf der Karte! ✈️' : 'Sauber gelandet!', 1300); if(onCard){ S.score += 25; C.sfx.catch(); } }
@@ -179,7 +194,7 @@ function crash(){ S.phase = 'crash'; S.crashT = 1.6; S.v = 0; S.pos.z = .03; C.s
 function shadow(){ const sh = S.shadow; sh.visible = S.plane.visible && S.pos.z < 14; if(!sh.visible) return; const h = Math.max(0, S.pos.z);
   sh.position.x = S.pos.x + h*.15; sh.position.y = S.pos.y + h*.1; sh.rotation.z = S.yaw; sh.scale.set(.95 + h*.08, .9 + h*.08, 1); sh.material.opacity = Math.max(.15, 1 - h/8); }
 function rwBlink(){ S.rwLights.forEach(l => { const k = ((S.t || 0)*2.2 - l.userData.i/6) % 1; l.material.opacity = .55 + (k < .12 ? .45 : 0); }); }
-function pose(){ shadow(); rwBlink(); const p = S.plane; p.position.copy(S.pos); p.rotation.order = 'ZYX'; p.rotation.set(S.roll, -S.pitch, S.yaw - (S.slip || 0)); if(p.userData.rudder) p.userData.rudder.rotation.z = -K.rud*.6; if(p.userData.elev) p.userData.elev.rotation.y = K.ele*.4; if(S.phase === 'crash') p.rotation.x += 1.2;
+function pose(){ shadow(); rwBlink(); const p = S.plane; p.position.copy(S.pos); p.quaternion.copy(S.Q); if(p.userData.rudder) p.userData.rudder.rotation.z = -K.rud*.6; if(p.userData.elev) p.userData.elev.rotation.y = K.ele*.4; if(S.phase === 'crash') p.rotateX(1.2);
   const night = p.userData.lights; const bl = (S.t*1.3) % 1 < .12; night[2].material.opacity = bl ? 1 : .15; }
 function banner(dt){ if(!S.banner.visible) return; S.trail.unshift(S.pos.clone().addScaledVector(fwd(), -.5)); if(S.trail.length > 90) S.trail.pop();
   const pos = S.banner.geometry.attributes.position, n = 17, L = S.fahneSize[0]*1.5, H = S.fahneSize[1]*1.5;
@@ -219,7 +234,7 @@ function clearObjs(){ for(const th of S.therm) th.parts.forEach(p => p.parent &&
 // Motorgeräusch (Elektromotor-Summen, nur bei Gas)
 let eng = null; function engine(){ const AC = C.sfx.audio(); if(!eng){ const o = AC.createOscillator(), o2 = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0;
   o.connect(f); o2.connect(f); f.connect(g); g.connect(AC.destination); o.start(); o2.start(); eng = { o, o2, g }; }
-  const on = C.running && S.phase === 'fly' && S.mode !== 'landung'; const th = on ? K.thr : 0; eng.o.frequency.setTargetAtTime(90 + th*260 + S.v*8, AC.currentTime, .1); eng.o2.frequency.setTargetAtTime(45 + th*130, AC.currentTime, .1); eng.g.gain.setTargetAtTime(th*.05, AC.currentTime, .15); }
+  const on = C.running && S.phase === 'fly'; const th = on ? K.thr : 0; eng.o.frequency.setTargetAtTime(90 + th*260 + S.v*8, AC.currentTime, .1); eng.o2.frequency.setTargetAtTime(45 + th*130, AC.currentTime, .1); eng.g.gain.setTargetAtTime(th*.05, AC.currentTime, .15); }
 function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, root = C.root;
   const eye = root.localToWorld(S.cam.pos.clone()); const want = S.plane && S.plane.visible ? S.pos.clone() : new T.Vector3(0, 0, .3); S.cam.look.lerp(want, 1 - Math.pow(.02, dt));
   // Pilot bleibt stehen, Kamera zoomt nach Entfernung (wie mit dem Auge verfolgt)
@@ -247,9 +262,9 @@ async function xrStart(ctx){ await ctx.custom(async (c) => { const THREE = c.THR
 const cfg = { id: 'papa', title: 'König der Lüfte', sub: 'Frohe Weihnachten, Papa! Dein Segler wartet auf der Karte – Knüppel in die Hand und ab in die Luft.', emoji: '👑✈️🎄',
   accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', sky: '#14254a', ovA: 'rgba(25,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 1, lay: true, freeAnchor: true, snow: true,
   onARClick(){ try{ if(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); }catch(e){} },
-  modes: [ { id: 'rund', icon: '✨', name: 'Rundflug', desc: 'Durch 10 goldene Kranz-Ringe – Thermik nutzen!' },
+  modes: [ { id: 'rund', icon: '✨', name: 'Rundflug', desc: 'Durch 10 goldene Kranz-Ringe – Rollen, Loopings und Turns erlaubt!' },
            { id: 'post', icon: '🎁', name: 'Christkind-Luftpost', desc: 'Geschenke zielgenau in die Kamine des Dorfs werfen.' },
-           { id: 'landung', icon: '🎯', name: 'Ziellandung', desc: 'Motor aus: 3 Anflüge, sanft im Kranz aufsetzen.' } ],
+           { id: 'landung', icon: '🎯', name: 'Ziellandung', desc: 'Platzrunde: Queranflug, Endanflug, sanft im Kranz aufsetzen – 3 Versuche.' } ],
   game };
 const ctx = startFamily(cfg);
 // Raum-Modus-Knopf nur zeigen, wenn das Gerät echtes Raum-AR kann (Android/Chrome)
