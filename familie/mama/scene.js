@@ -2,6 +2,7 @@
 // Rhythmusspiel: leuchtende Töne fallen in drei Bahnen auf die Schneebühne – im richtigen Moment antippen,
 // dann erklingt die Melodie auf der Gitarre. Tiger nickt im Takt, das Mäuschen hüpft, Applaus am Ende.
 import { startFamily } from '../core3d.js?v=1';
+import { addTierlauf, addRaumModus } from '../tierlauf.js?v=4';
 const A = await (await fetch('assets.json?v=1')).json();
 const F = m => 440 * Math.pow(2, (m - 69) / 12);
 // Lieder (gemeinfrei): [MIDI-Ton, Schläge]
@@ -117,9 +118,27 @@ function finish(ctx){ ctx.running = false; S.lanesVisible(false); const tot = S.
   ctx.end('⭐'.repeat(stars) || '🎄', stars === 3 ? 'Standing Ovations!' : 'Applaus für die Königin!',
     `${S.song.name}: <b>${hit}</b> von ${tot} Tönen getroffen (${pct} %)<br>Punkte: <b>${S.score}</b> · Bestleistung: <b>${b}</b><br><br>Danke für all die Lieder und die Liebe, Mama. Frohe Weihnachten! 🎄`); }
 window.__G = game;
-startFamily({ id: 'mama', title: 'Für unsere Königin', sub: 'Frohe Weihnachten, Mama! Die Tigerkönigin und das Weihnachtsmäuschen geben ein Konzert – und du spielst die Gitarre.', emoji: '🐯👑🎸',
+// Tigerstimme: Brüllen (Sägezahn + Rauschen, tief gefiltert), freundliches Prusten, Fauchen
+function tigerVoice(C, k){ const AC = C.sfx.audio(), t = AC.currentTime, out = AC.createGain(); out.gain.value = .9; out.connect(AC.destination);
+  const nz = (d) => { const b = AC.createBuffer(1, Math.ceil(AC.sampleRate*d), AC.sampleRate), a = b.getChannelData(0); for(let i = 0; i < a.length; i++) a[i] = Math.random()*2 - 1; const n = AC.createBufferSource(); n.buffer = b; return n; };
+  if(k === 'ruf'){ const d = 1.3, o = AC.createOscillator(), o2 = AC.createOscillator(), lp = AC.createBiquadFilter(), g = AC.createGain(), n = nz(d), ng = AC.createGain();
+    o.type = 'sawtooth'; o2.type = 'square'; o.frequency.setValueAtTime(95, t); o.frequency.linearRampToValueAtTime(150, t + .25); o.frequency.exponentialRampToValueAtTime(70, t + d); o2.frequency.value = 47;
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(500, t); lp.frequency.linearRampToValueAtTime(1300, t + .25); lp.frequency.exponentialRampToValueAtTime(260, t + d); lp.Q.value = 3;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.32, t + .12); g.gain.exponentialRampToValueAtTime(.001, t + d); ng.gain.value = .25;
+    o.connect(lp); o2.connect(lp); n.connect(ng); ng.connect(lp); lp.connect(g); g.connect(out); o.start(t); o2.start(t); n.start(t); o.stop(t + d); o2.stop(t + d); n.stop(t + d); return; }
+  if(k === 'freu'){ for(let i = 0; i < 3; i++){ const n = nz(.14), bp = AC.createBiquadFilter(), g = AC.createGain(); bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 1.4;
+      g.gain.setValueAtTime(0, t + i*.16); g.gain.linearRampToValueAtTime(.5, t + i*.16 + .02); g.gain.exponentialRampToValueAtTime(.001, t + i*.16 + .13); n.connect(bp); bp.connect(g); g.connect(out); n.start(t + i*.16); } return; }
+  if(k === 'fauch'){ const n = nz(.9), hp = AC.createBiquadFilter(), g = AC.createGain(); hp.type = 'highpass'; hp.frequency.value = 1400; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.4, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + .9);
+    n.connect(hp); hp.connect(g); g.connect(out); n.start(t); } }
+addTierlauf(game, { glb: '../tiere/tiger.glb?v=1', accent: '#f3d08b', button: '#a3263a', faceIcon: '🐯', furLen: .012, furRep: 680, voice: tigerVoice, gestures: ['miau', 'fauchen', 'strecken', 'putzen', 'sitzen'],
+  loadText: 'Die Tigerkönigin betritt die Manege …', ballName: 'Ball', ballIcon: '⚽', ballColor: '#e8b020', realLen: .9,
+  hint: 'Joystick: laufen (weiter drücken = schneller) · ⤴ springen · 🐯 brüllen. Spring durch alle 8 Ringe und schnapp dir 5× den Ball!',
+  winEmoji: '🐯👑', winTitle: 'Königin der Manege!', winText: 'Kein Ring zu hoch, kein Ball zu schnell – frohe Weihnachten, Mama! 🎄' });
+const ctx = startFamily({ id: 'mama', title: 'Für unsere Königin', sub: 'Frohe Weihnachten, Mama! Die Tigerkönigin und das Weihnachtsmäuschen geben ein Konzert – und du spielst die Gitarre.', emoji: '🐯👑🎸',
   accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', ovA: 'rgba(30,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 1,
   modes: [ { id: 'stille', icon: '🕯️', name: 'Stille Nacht', desc: 'Ruhig und feierlich – zum Einspielen.' },
            { id: 'tanne', icon: '🎄', name: 'O Tannenbaum', desc: 'Etwas flotter.' },
-           { id: 'jingle', icon: '🔔', name: 'Jingle Bells', desc: 'Schnell und schwungvoll – für Profis!' } ],
+           { id: 'jingle', icon: '🔔', name: 'Jingle Bells', desc: 'Schnell und schwungvoll – für Profis!' },
+           { id: 'tierlauf', icon: '🐯', name: 'Tiger-Manege', desc: 'Die Tigerin springt aus der Karte: durch 8 goldene Ringe und dem Ball hinterher!' } ],
   game });
+addRaumModus(ctx, '🏠 Raum-Modus: Tigerin läuft durchs Zimmer');
