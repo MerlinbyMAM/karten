@@ -6,11 +6,10 @@ import { startFamily } from '../core3d.js?v=2';
 const A = await (await fetch('assets.json?v=1')).json();
 const IW = 1152;
 let T, S = {}, C;
-const HS = .5, HIT = 1.1, NEAR = 2.2;   // Häuser halb so groß, Trefferzone am Kamin
-// Höhe, auf der ein Geschenk aufkommt: Kamin, Dach oder Schneefeld
-function hitHeight(x, y){ let z = .03; for(const h of S.houses || []){ const c = Math.cos(-h.rz), sn = Math.sin(-h.rz), dx = x - h.hx, dy = y - h.hy, lx = dx*c - dy*sn, ly = dx*sn + dy*c;
-  if(Math.abs(lx) < .8*HS && Math.abs(ly) < .56*HS) z = Math.max(z, (.9 + Math.max(0, .54 - Math.abs(ly)/HS)/.54*.93)*HS); if(Math.hypot(x - h.x, y - h.y) < .16*HS) z = Math.max(z, 1.75*HS); } return z; }
-const G = 6, THR = 8, DRAG = .12, VS = 1.7, VMAX = 9, ROOM = 26, CEIL = 16;
+const ZONES = [1.1, 2.3, 3.5, 4.7, 5.9], HIT = ZONES[1], NEAR = ZONES[4];   // riesige Zielscheibe: Mitte 150, dann 100/70/45/25 Punkte   // Häuser halb so groß, Trefferzone am Kamin
+// Höhe, auf der ein Geschenk aufkommt: Schneefeld
+function hitHeight(x, y){ return .03; }
+const G = 6, THR = 8, DRAG = .12, VS = 1.7, VMAX = 9, ROOM = 32, CEIL = 16;
 // ---------- Knüppel (DOM) ----------
 const stickCss = `.stk{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#ffffff1a,#ffffff08 70%);border:2px solid #ffffff55;z-index:7;display:none;touch-action:none}
 .stk.l{left:14px}.stk.r{right:14px}.stk i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9d6e6 60%,#7f93ad);box-shadow:0 3px 10px #0008}
@@ -83,35 +82,21 @@ const game = {
     // Thermik, Ringe, Ziele
     S.glow = (col, s) => { const g = new T.Sprite(new T.SpriteMaterial({ map: ctx.glowTex, color: col, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); g.scale.setScalar(s); root.add(g); return g; };
     S.therm = []; S.rings = []; S.fx = []; S.gifts = [];
-    // Weihnachtsdorf: echte 3D-Häuser weit draußen (wie die Ringe 6–13 Kartenbreiten entfernt), Ziel = Kamin
-    S.houses = []; S.village = new T.Group(); root.add(S.village);
-    const wallM = new T.MeshStandardMaterial({ color: 0xe9d8b8, roughness: .9 }), roofM = new T.MeshStandardMaterial({ color: 0x8a2a22, roughness: .8 }), snowM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }),
-      chM = new T.MeshStandardMaterial({ color: 0x7a4a3a, roughness: .9 }), winM = new T.MeshBasicMaterial({ color: 0xffd27a }), doorM = new T.MeshStandardMaterial({ color: 0x4a2a18 });
-    for(const [hx, hy, rz] of [[-14, 9, .3], [-8, 15, -.2], [-1, 18, .1], [6, 16, -.4], [12, 11, .2], [-16, 15, .5], [15, 4, 0]]){
-      const g = new T.Group(); g.position.set(hx, hy, 0); g.rotation.z = rz; g.scale.setScalar(HS); S.village.add(g);
-      const body = new T.Mesh(new T.BoxGeometry(1.4, 1.1, .9), wallM); body.position.z = .45; g.add(body);
-      const rg = new T.CylinderGeometry(.62, .62, 1.6, 3, 1); rg.rotateZ(-Math.PI/2); const roof = new T.Mesh(rg, roofM); roof.position.z = 1.21; g.add(roof);
-      const cap = new T.Mesh(new T.BoxGeometry(1.66, .14, .08), snowM); cap.position.set(0, 0, 1.82); g.add(cap);
-      const ch = new T.Mesh(new T.BoxGeometry(.26, .26, .8), chM); ch.position.set(.38, .18, 1.35); g.add(ch);
-      for(const [wx, wy] of [[-.4, -.551], [.4, -.551], [-.4, .551], [.4, .551]]){ const w = new T.Mesh(new T.PlaneGeometry(.28, .3), winM); w.position.set(wx, wy, .55); w.rotation.x = Math.PI/2; if(wy > 0) w.rotation.y = Math.PI; g.add(w); }
-      const door = new T.Mesh(new T.PlaneGeometry(.26, .5), doorM); door.position.set(0, -.552, .25); door.rotation.x = Math.PI/2; g.add(door);
-      const glow = S.glow(0xffb050, .9*HS); glow.position.set(hx, hy, .5*HS); glow.material.opacity = .25;
-      const c = ch.getWorldPosition(new T.Vector3()); const cl = root.worldToLocal(c.clone());
-      S.houses.push({ x: cl.x, y: cl.y, z: 1.75*HS, hx, hy, rz }); }
+    // Abwurfziele: riesige Zielscheiben weit draußen auf dem Schneefeld (wechseln nach jedem Treffer)
+    S.houses = [[-17, 15], [0, 22], [17, 14], [-22, 3], [22, 1], [-11, 21], [12, 21]].map(([x, y]) => ({ x, y, z: 0 }));
     S.beacon = new T.Mesh(new T.CylinderGeometry(.035, .035, 1.6, 16, 1, true), new T.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: .35, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
     S.beacon.rotation.x = Math.PI/2; S.beacon.visible = false; root.add(S.beacon);
     // Abwurfziel deutlich: goldene Zielscheibe am Boden (innen = Treffer, Ring = knapp), dicke Lichtsäule, großes Geschenk-Symbol oben
     const add = (m) => { m.material.transparent = true; m.material.depthWrite = false; return m; };
     S.tgt = new T.Group(); S.tgt.visible = false; root.add(S.tgt);
-    S.tgtIn = add(new T.Mesh(new T.CircleGeometry(HIT, 48), new T.MeshBasicMaterial({ color: 0xffd166, opacity: .55, blending: T.AdditiveBlending }))); S.tgtIn.position.z = .006; S.tgt.add(S.tgtIn);
-    S.tgtOut = add(new T.Mesh(new T.RingGeometry(HIT + .02, NEAR, 64), new T.MeshBasicMaterial({ color: 0xff5a5a, opacity: .35, blending: T.AdditiveBlending }))); S.tgtOut.position.z = .005; S.tgt.add(S.tgtOut);
-    for(const r of [HIT, NEAR]){ const e = add(new T.Mesh(new T.RingGeometry(r - .012, r, 64), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); e.position.z = .007; S.tgt.add(e); }
-    S.pillar = add(new T.Mesh(new T.CylinderGeometry(.06, .11, 5, 24, 1, true), new T.MeshBasicMaterial({ color: 0xffd166, opacity: .3, blending: T.AdditiveBlending, side: T.DoubleSide }))); S.pillar.rotation.x = Math.PI/2; S.pillar.position.z = 2.6; S.tgt.add(S.pillar);
-    const gc = document.createElement('canvas'); gc.width = gc.height = 128; const gx = gc.getContext('2d'); gx.font = '96px serif'; gx.textAlign = 'center'; gx.textBaseline = 'middle'; gx.fillText('🎁', 64, 70);
-    S.tgtIcon = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(gc), transparent: true, depthWrite: false })); S.tgtIcon.position.z = 5.3; S.tgtIcon.scale.setScalar(1.1); S.tgt.add(S.tgtIcon);
+    // Zielscheibe: 5 Ringe rot/weiß, gelbe Mitte; Radien = Wertungszonen
+    const ringCol = [0xffd34d, 0xd8202a, 0xffffff, 0xd8202a, 0xffffff];
+    ZONES.forEach((r, i) => { const r0 = i ? ZONES[i - 1] : 0; const m = add(new T.Mesh(r0 ? new T.RingGeometry(r0, r, 72) : new T.CircleGeometry(r, 72), new T.MeshBasicMaterial({ color: ringCol[i], opacity: .92 }))); m.position.z = .006 + i*.0005; S.tgt.add(m); });
+    const edge = add(new T.Mesh(new T.RingGeometry(ZONES[4], ZONES[4] + .12, 96), new T.MeshBasicMaterial({ color: 0x1a1a1a, opacity: .9 }))); edge.position.z = .009; S.tgt.add(edge);
+    S.tgtIn = add(new T.Mesh(new T.CircleGeometry(ZONES[0], 48), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .0, blending: T.AdditiveBlending }))); S.tgtIn.position.z = .012; S.tgt.add(S.tgtIn);
     // Landepunkt-Vorhersage: zeigt am Boden, wo das Geschenk aufkäme, wenn du JETZT wirfst
-    S.pred = add(new T.Mesh(new T.RingGeometry(.12, .19, 32), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); S.pred.visible = false; root.add(S.pred);
-    S.predDot = add(new T.Mesh(new T.CircleGeometry(.06, 16), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); S.pred.add(S.predDot);
+    S.pred = add(new T.Mesh(new T.RingGeometry(.25, .38, 32), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); S.pred.visible = false; root.add(S.pred);
+    S.predDot = add(new T.Mesh(new T.CircleGeometry(.12, 16), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); S.pred.add(S.predDot);
     const k = A.kranz; S.kranz = px(k[0], k[1]); S.kranzR = A.kranzR/IW;
     S.target = new T.Mesh(new T.RingGeometry(S.kranzR*.9, S.kranzR*1.1, 48), new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: .0, blending: T.AdditiveBlending, depthWrite: false }));
     S.target.position.set(S.kranz.x, S.kranz.y, .003); root.add(S.target);
@@ -142,7 +127,7 @@ const game = {
     S.mode = mode; S.score = 0; S.t = 0; S.crashT = 0; S.landed = 0; S.tries = 0; S.giftsLeft = 8; S.hits = 0;
     clearObjs(); resetFlight(false); S.phase = 'lift'; S.liftT = 0;
     if(mode === 'rund'){ makeThermals(); makeRings(); ctx.hint(modeText() + ' Flieg durch die goldenen Ringe – Thermik (Funkeln) trägt dich nach oben!', 6500); }
-    if(mode === 'post'){ makeThermals(); nextHouse(); ctx.hint('Flieg hinaus zum Weihnachtsdorf – das Haus mit der goldenen Lichtsäule wartet (der Pfeil am Rand zeigt die Richtung). Der weiße Kreis zeigt, wo dein Geschenk landet – wird er GRÜN, drück 🎁!', 8000); }
+    if(mode === 'post'){ makeThermals(); nextHouse(); ctx.hint('Weit draußen liegt eine riesige Zielscheibe im Schnee (der Pfeil am Rand zeigt die Richtung). Der weiße Kreis zeigt, wo dein Geschenk landet – wird er GRÜN, drück 🎁! Die Mitte gibt die meisten Punkte.', 8000); }
     if(mode === 'landung'){  }
     sticks(true); hud();
   },
@@ -264,8 +249,8 @@ function rings(dt, t){ if(S.mode !== 'rund' || S.ringIdx >= S.rings.length) retu
   const loc = m.worldToLocal(C.root.localToWorld(S.pos.clone())); if(Math.abs(loc.z) < .25 && Math.hypot(loc.x, loc.y) < .72){
     S.ringIdx++; S.score += 100; C.sfx.win(); C.toast('Ring ' + S.ringIdx + '/10 ✨', 700); burst(m.position, 24); m.visible = false; hud(); } }
 function nextHouse(){ let h; do { h = S.houses[Math.floor(Math.random()*S.houses.length)]; } while(S.houses.length > 1 && h === S.house); S.house = h;
-  S.beacon.visible = false; S.tgt.visible = true; S.tgt.position.set(h.x, h.y, h.z + .02); }
-function beacon(t){ if(!S.tgt || !S.tgt.visible) return; const p = .5 + .5*Math.sin(t*5); S.pillar.material.opacity = .2 + p*.2; S.tgtIn.material.opacity = .4 + p*.3; S.tgtIcon.position.z = 5.3 + Math.sin(t*2)*.15; S.tgt.rotation.z += .004;
+  S.beacon.visible = false; S.tgt.visible = true; S.tgt.position.set(h.x, h.y, 0); }
+function beacon(t){ if(!S.tgt || !S.tgt.visible) return; S.tgtIn.material.opacity = .25 + .25*Math.sin(t*5);
   predict(); arrow(); }
 // Flugbahn des Geschenks vorausberechnen (gleiche Physik wie beim Abwurf)
 function predict(){ const on = S.mode === 'post' && S.phase === 'fly' && S.giftsLeft > 0; S.pred.visible = on; if(!on) return;
@@ -287,8 +272,9 @@ function dropGift(){ if(S.mode !== 'post' || S.phase !== 'fly' || S.giftsLeft <=
 function gifts(dt){ S.gifts = S.gifts.filter(g => { { const dx = S.house.x - g.m.position.x, dy = S.house.y - g.m.position.y, dd = Math.hypot(dx, dy); if(dd < NEAR*1.6 && dd > .01){ const f = Math.min(3, 1.6/dd)*dt; g.v.x += dx/dd*f*2.2; g.v.y += dy/dd*f*2.2; } }
   g.v.z -= G*.7*dt; g.v.multiplyScalar(Math.pow(.6, dt)); g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += dt*4; g.m.rotation.y += dt*3;
   if(g.m.position.z <= hitHeight(g.m.position.x, g.m.position.y)){ const d = Math.hypot(g.m.position.x - S.house.x, g.m.position.y - S.house.y);
-    if(d < HIT){ S.hits++; S.score += 150 - Math.round(d/HIT*100); C.sfx.win(); C.toast('Volltreffer im Kamin! 🎁 +' + (150 - Math.round(d/HIT*100)), 900); burst(g.m.position, 26); nextHouse(); }
-    else if(d < NEAR){ S.score += 40; C.sfx.catch(); C.toast('Knapp daneben +40', 700); burst(g.m.position, 8); }
+    const zi = ZONES.findIndex(r => d < r), pts = [150, 100, 70, 45, 25][zi];
+    if(zi === 0){ S.hits++; S.score += pts; C.sfx.win(); C.toast('Ins Schwarze! 🎯 +' + pts, 900); burst(g.m.position, 30); nextHouse(); }
+    else if(zi > 0){ S.hits++; S.score += pts; C.sfx.catch(); C.toast('Getroffen! +' + pts, 800); burst(g.m.position, 14); if(zi <= 2) nextHouse(); }
     else { C.sfx.noise(.25, .1, 2000); C.toast('Daneben – im Schnee gelandet', 700); burst(g.m.position, 6, 0xffffff); }
     hud(); C.root.remove(g.m); return false; } return true; }); }
 function burst(p, n, col = 0xffe08a){ for(let i = 0; i < n; i++){ const s = S.glow(col, .05 + Math.random()*.05); s.position.copy(p); const a = Math.random()*Math.PI*2, b = Math.random()*Math.PI;
@@ -306,7 +292,7 @@ function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, roo
   cam.position.copy(eye); cam.up.set(0, 1, 0); cam.lookAt(root.localToWorld(S.cam.look.clone())); const d = S.cam.look.distanceTo(S.cam.pos); cam.fov = Math.max(26, Math.min(58, 58 - (d - 2)*1.6)); cam.updateProjectionMatrix(); }
 function hud(){ const m = S.mode; if(m === 'rund') C.hud(`✨ <b>${S.ringIdx || 0}</b>/10`, `<b>${S.score}</b>`); if(m === 'post') C.hud(`🎁 <b>${S.giftsLeft}</b>`, `<b>${S.score}</b>`); if(m === 'landung') C.hud(`🎯 Versuch <b>${Math.min(3, S.tries + 1)}</b>/3`, `<b>${S.score}</b>`); }
 function finish(){ if(!C.running) return; sticks(false); C.sfx.win(); const b = C.best(S.mode, S.score);
-  const txt = { rund: `Alle 10 Ringe in <b>${Math.round(S.t)}</b> s`, post: `<b>${S.hits}</b> Geschenke im Kamin`, landung: `Ziellande-Punkte: <b>${S.score}</b> von 300` }[S.mode];
+  const txt = { rund: `Alle 10 Ringe in <b>${Math.round(S.t)}</b> s`, post: `<b>${S.hits}</b> Geschenke auf der Zielscheibe`, landung: `Ziellande-Punkte: <b>${S.score}</b> von 300` }[S.mode];
   C.end('👑✈️', 'König der Lüfte!', `${txt}<br>Punkte: <b>${S.score}</b> · Bestleistung: <b>${b}</b><br><br>40 Jahre Hände am Knüppel – und immer noch der Beste. Frohe Weihnachten, Papa! 🎄`); }
 // Raum-Modus Android (WebXR): Karte antippen, dann im ganzen Raum fliegen
 async function xrStart(ctx){ await ctx.custom(async (c) => { const THREE = c.THREE;
@@ -328,7 +314,7 @@ const cfg = { id: 'papa', title: 'König der Lüfte', sub: 'Frohe Weihnachten, P
   accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', sky: '#14254a', ovA: 'rgba(25,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 1, lay: true, freeAnchor: true, snow: true,
   onARClick(){ try{ if(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); }catch(e){} },
   modes: [ { id: 'rund', icon: '✨', name: 'Rundflug', desc: 'Durch 10 goldene Kranz-Ringe – Rollen, Loopings und Turns erlaubt!' },
-           { id: 'post', icon: '🎁', name: 'Christkind-Luftpost', desc: 'Geschenke zielgenau in die Kamine des Dorfs werfen.' },
+           { id: 'post', icon: '🎁', name: 'Christkind-Luftpost', desc: 'Geschenke auf die riesige Zielscheibe im Schnee werfen – die Mitte zählt am meisten.' },
            { id: 'landung', icon: '🎯', name: 'Ziellandung', desc: 'Platzrunde: Queranflug, Endanflug, sanft im Kranz aufsetzen – 3 Versuche.' } ],
   game };
 const ctx = startFamily(cfg);
