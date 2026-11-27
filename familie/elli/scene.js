@@ -141,7 +141,7 @@ function verstecken(dt, ctx){ S.next -= dt; const lvl = Math.min(1, S.score/12);
 addTierlauf(game, { glb: '../tiere/katze.glb?v=3', gait: { w: .30, t: .96, g: 2.46 }, accent: '#f3d08b', button: '#a3263a', faceIcon: '😺', furLen: .016, furRep: 620, loadText: 'Die Katze streckt sich und wacht auf …',
   hint: 'Joystick: laufen (weiter drücken = schneller) · 👁 rechts: umschauen · ⤴ springen · 😺 Mimik. Spring durch alle 8 Ringe und fang 5× das Wollknäuel!', realLen: .45,
   winEmoji: '🐈💕', winTitle: 'Miau-gnifique!', winText: 'Schneller als jede Katze im Treppenhaus – frohe Weihnachten, Schwesterherz! 🎄' });
-const ctx = startFamily({ id: 'elli', title: 'Für mein Schwesterherz', sub: 'Frohe Weihnachten! Deine Katze hat unterm Christbaum ein bisschen Chaos vor …', emoji: '🐈🎄💕', accent: '#f3d08b', button: '#a3263a', bg: '#0e1424', melody: MEL, tempo: .4, v: 1,
+const ctx = startFamily({ id: 'elli', title: 'Für mein Schwesterherz', sub: 'Frohe Weihnachten! Deine Katze hat unterm Christbaum ein bisschen Chaos vor …', emoji: '🐈🎄💕', accent: '#f3d08b', button: '#a3263a', bg: '#0e1424', melody: MEL, tempo: .4, v: 2, karte: 'karte.jpg?v=2',
   modes: [ { id: 'rettung', icon: '🎄', name: 'Kugeln retten', desc: 'Die Katze stupst die Kugeln an – halt sie fest oder fang sie auf!' },
            { id: 'streicheln', icon: '💕', name: 'Katze streicheln', desc: 'Streicheln, bis das Schnurr-o-Meter voll ist.' },
            { id: 'verstecken', icon: '🐾', name: 'Kätzchen suchen', desc: 'Wo lugt das Kätzchen gerade hervor? Schnell antippen!' },

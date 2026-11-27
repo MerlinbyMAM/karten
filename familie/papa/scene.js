@@ -311,7 +311,7 @@ async function xrStart(ctx){ await ctx.custom(async (c) => { const THREE = c.THR
   session.addEventListener('end', () => location.reload());
   return { renderer, scene, camera, input: document.body }; }); }
 const cfg = { id: 'papa', title: 'König der Lüfte', sub: 'Frohe Weihnachten, Papa! Dein Segler wartet auf der Karte – Knüppel in die Hand und ab in die Luft.', emoji: '👑✈️🎄',
-  accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', sky: '#14254a', ovA: 'rgba(25,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 1, lay: true, freeAnchor: true, snow: true,
+  accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', sky: '#14254a', ovA: 'rgba(25,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 2, karte: 'karte.jpg?v=2', lay: true, freeAnchor: true, snow: true,
   onARClick(){ try{ if(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); }catch(e){} },
   modes: [ { id: 'rund', icon: '✨', name: 'Rundflug', desc: 'Durch 10 goldene Kranz-Ringe – Rollen, Loopings und Turns erlaubt!' },
            { id: 'post', icon: '🎁', name: 'Christkind-Luftpost', desc: 'Geschenke auf die riesige Zielscheibe im Schnee werfen – die Mitte zählt am meisten.' },

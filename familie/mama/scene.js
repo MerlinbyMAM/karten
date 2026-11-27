@@ -135,7 +135,7 @@ addTierlauf(game, { glb: '../tiere/tiger.glb?v=3', gait: { w: .254, t: .84, g: 2
   hint: 'Joystick: laufen (weiter drücken = schneller) · 👁 rechts: umschauen · ⤴ springen · 🐯 brüllen. Spring durch alle 8 Ringe und schnapp dir 5× den Ball!',
   winEmoji: '🐯👑', winTitle: 'Königin der Manege!', winText: 'Kein Ring zu hoch, kein Ball zu schnell – frohe Weihnachten, Mama! 🎄' });
 const ctx = startFamily({ id: 'mama', title: 'Für unsere Königin', sub: 'Frohe Weihnachten, Mama! Die Tigerkönigin und das Weihnachtsmäuschen geben ein Konzert – und du spielst die Gitarre.', emoji: '🐯👑🎸',
-  accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', ovA: 'rgba(30,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 1,
+  accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', ovA: 'rgba(30,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 2, karte: 'karte.jpg?v=2',
   modes: [ { id: 'stille', icon: '🕯️', name: 'Stille Nacht', desc: 'Ruhig und feierlich – zum Einspielen.' },
            { id: 'tanne', icon: '🎄', name: 'O Tannenbaum', desc: 'Etwas flotter.' },
            { id: 'jingle', icon: '🔔', name: 'Jingle Bells', desc: 'Schnell und schwungvoll – für Profis!' },
