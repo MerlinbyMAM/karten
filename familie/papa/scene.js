@@ -28,10 +28,23 @@ function stick(el, onMove, center){
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   center(set);
 }
-// Mode 1: links Höhe + Seite (federt zurück), rechts Gas (bleibt stehen wie am echten Sender) + Quer
-let thrY = 1;
-stick(document.getElementById('stL'), (x, y) => { K.rud = x; K.ele = y; }, set => set(0, 0));
-stick(document.getElementById('stR'), (x, y) => { thrY = y; K.thr = (1 - y)/2; K.ail = x; document.querySelector('#thrBar div').style.height = (K.thr*100) + '%'; }, set => set(0, thrY));
+// Sender-Mode 1–4 (Gas-Knüppel bleibt stehen wie am echten Sender, alles andere federt zurück)
+const MODES = { 1: { L: ['rud', 'ele'], R: ['ail', 'thr'] }, 2: { L: ['rud', 'thr'], R: ['ail', 'ele'] }, 3: { L: ['ail', 'ele'], R: ['rud', 'thr'] }, 4: { L: ['ail', 'thr'], R: ['rud', 'ele'] } };
+const NAMES = { rud: 'Seite', ele: 'Höhe', ail: 'Quer', thr: 'Gas' };
+let MODE = 1; try{ MODE = +localStorage.getItem('mamfam_papa_mode') || 1; }catch(e){}
+let thrY = 1; const setters = {};
+const thrSide = () => MODES[MODE].L[1] === 'thr' ? 'L' : 'R';
+function onStick(side, x, y){ const [ax, ay] = MODES[MODE][side]; K[ax] = x;
+  if(ay === 'thr'){ thrY = y; K.thr = (1 - y)/2; document.querySelector('#thrBar div').style.height = (K.thr*100) + '%'; } else K[ay] = y; }
+stick(document.getElementById('stL'), (x, y) => onStick('L', x, y), set => { setters.L = set; set(0, MODES[MODE].L[1] === 'thr' ? thrY : 0); });
+stick(document.getElementById('stR'), (x, y) => onStick('R', x, y), set => { setters.R = set; set(0, MODES[MODE].R[1] === 'thr' ? thrY : 0); });
+function setThrKnob(){ document.querySelector('#st' + thrSide() + ' i').style.transform = `translate(0px,${thrY*46}px)`; document.querySelector('#thrBar div').style.height = (K.thr*100) + '%'; }
+function applyMode(m){ MODE = m; try{ localStorage.setItem('mamfam_papa_mode', m); }catch(e){}
+  for(const sd of ['L', 'R']){ const [a, b] = MODES[m][sd]; document.querySelector('#st' + sd + ' b').textContent = `${NAMES[b]} · ${NAMES[a]}`; }
+  K.rud = K.ele = K.ail = 0; const tb = document.getElementById('thrBar'); if(thrSide() === 'L'){ tb.style.left = '170px'; tb.style.right = 'auto'; } else { tb.style.right = '170px'; tb.style.left = 'auto'; }
+  for(const sd of ['L', 'R']) if(setters[sd]) setters[sd](0, MODES[m][sd][1] === 'thr' ? thrY : 0);
+  document.querySelectorAll('.mbtn').forEach(b => b.classList.toggle('on', +b.dataset.m === m)); }
+const modeText = () => { const L = MODES[MODE].L.map(a => NAMES[a]), R = MODES[MODE].R.map(a => NAMES[a]); return `Mode ${MODE} – links: ${L[1]} und ${L[0]}, rechts: ${R[1]} und ${R[0]}.`; };
 function sticks(on){ for(const id of ['stL', 'stR', 'thrBar']) document.getElementById(id).style.display = on ? 'block' : 'none'; document.getElementById('gift').style.display = on && S.mode === 'post' ? 'block' : 'none'; }
 document.getElementById('gift').addEventListener('pointerdown', e => { e.stopPropagation(); dropGift(); });
 // ---------- Lagesensor (Raumflug, wenn die Karte aus dem Bild ist) ----------
@@ -93,7 +106,7 @@ const game = {
   start(mode, ctx){
     S.mode = mode; S.score = 0; S.t = 0; S.crashT = 0; S.landed = 0; S.tries = 0; S.giftsLeft = 8; S.hits = 0;
     clearObjs(); resetFlight(false); S.phase = 'lift'; S.liftT = 0;
-    if(mode === 'rund'){ makeThermals(); makeRings(); ctx.hint('Mode 1 – links: Höhe und Seite, rechts: Gas und Quer. Flieg durch die goldenen Ringe – Thermik (Funkeln) trägt dich nach oben!', 6500); }
+    if(mode === 'rund'){ makeThermals(); makeRings(); ctx.hint(modeText() + ' Flieg durch die goldenen Ringe – Thermik (Funkeln) trägt dich nach oben!', 6500); }
     if(mode === 'post'){ makeThermals(); nextHouse(); ctx.hint('Flieg tief über das Dorf und wirf mit 🎁 die Geschenke in den leuchtenden Kamin!', 5500); }
     if(mode === 'landung'){  }
     sticks(true); hud();
@@ -146,14 +159,14 @@ function resetFlight(first){ S.pos = new T.Vector3(S.printPos.x, S.printPos.y, .
 function approachStart(){ // Queranflug weit draußen, dann selbst in den Endanflug eindrehen
   const end = Math.random() < .5 ? 1 : -1, side = Math.random() < .5 ? 1 : -1;
   S.pos.set(S.kranz.x + end*15, S.kranz.y + side*13, 4.2); S.yaw = side > 0 ? -Math.PI/2 : Math.PI/2; S.pitch = -.06; S.roll = 0; S.v = 4.6; setQ();
-  K.thr = .35; thrY = .3; document.querySelector('#stR i').style.transform = `translate(0px,${thrY*46}px)`; document.querySelector('#thrBar div').style.height = '35%';
+  K.thr = .35; thrY = .3; setThrKnob();
   S.print.visible = false; S.platz.visible = true; S.plane.visible = true; S.banner.visible = true; S.trail = []; S.target.material.opacity = .7;
   C.hint('Queranflug: in Ruhe auf die Pistenachse eindrehen, dann Endanflug – mit Gas die Höhe halten, über dem Kranz Gas raus und aufsetzen.', 6000); }
 function liftOff(dt){ S.liftT += dt; const a = Math.min(1, S.liftT/1.6), e = a*a*(3 - 2*a);
   S.print.visible = a < .25; S.print.material.opacity = 1 - a*4; S.platz.visible = true; S.plane.visible = a > .12; S.banner.visible = a > .2;
   S.pos.set(S.printPos.x + e*.6, S.printPos.y + e*.3, .01 + e*1.4); S.pitch = .35*(1 - e) + .05; S.yaw = .12 + e*.5; S.roll = -Math.sin(a*Math.PI)*.35; S.v = 1 + e*3.5; setQ();
   if(S.liftT < .05) C.sfx.noise(.6, .12, 800);
-  if(a >= 1){ S.phase = 'fly'; K.thr = .55; thrY = -.1; document.querySelector('#stR i').style.transform = `translate(0px,${thrY*46}px)`; if(S.mode === 'landung'){ approachStart(); } } }
+  if(a >= 1){ S.phase = 'fly'; K.thr = .55; thrY = -.1; setThrKnob(); if(S.mode === 'landung'){ approachStart(); } } }
 // Lage als Quaternion (erlaubt Rollen, Loopings, Turns); yaw/pitch/roll werden daraus abgeleitet
 const AX = () => new T.Vector3(1, 0, 0), AY = () => new T.Vector3(0, 1, 0), AZ = () => new T.Vector3(0, 0, 1);
 function setQ(){ S.Q = S.Q || new T.Quaternion(); S.Q.setFromEuler(new T.Euler(S.roll, -S.pitch, S.yaw, 'ZYX')); }
@@ -267,6 +280,11 @@ const cfg = { id: 'papa', title: 'König der Lüfte', sub: 'Frohe Weihnachten, P
            { id: 'landung', icon: '🎯', name: 'Ziellandung', desc: 'Platzrunde: Queranflug, Endanflug, sanft im Kranz aufsetzen – 3 Versuche.' } ],
   game };
 const ctx = startFamily(cfg);
+// Sender-Mode im Menü wählbar (wird gemerkt)
+document.head.insertAdjacentHTML('beforeend', `<style>.mrow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:6px}.mbtn{font:inherit;width:46px;height:46px;border-radius:12px;border:2px solid #f3d08b;background:transparent;color:#fff;font-size:1.1em}.mbtn.on{background:#a3263a}</style>`);
+document.getElementById('modes').insertAdjacentHTML('afterend', `<div class="mrow"><span style="opacity:.9">Sender-Mode:</span>${[1, 2, 3, 4].map(m => `<button class="mbtn" data-m="${m}">${m}</button>`).join('')}</div><p id="modeInfo" style="font-size:.85em;opacity:.8"></p>`);
+document.querySelectorAll('.mbtn').forEach(b => b.onclick = () => { applyMode(+b.dataset.m); document.getElementById('modeInfo').textContent = modeText(); });
+applyMode(MODE); document.getElementById('modeInfo').textContent = modeText();
 // Raum-Modus-Knopf nur zeigen, wenn das Gerät echtes Raum-AR kann (Android/Chrome)
 if(navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then(ok => { if(!ok) return;
   const b = document.createElement('button'); b.className = 'btn'; b.textContent = '🏠 Raum-Modus: im ganzen Zimmer fliegen'; b.onclick = () => { ctx.sfx.audio(); xrStart(ctx).catch(e => { console.error(e); ctx.toast('Raum-Modus geht hier nicht', 2000); }); };

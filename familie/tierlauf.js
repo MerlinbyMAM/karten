@@ -24,24 +24,33 @@ export function addTierlauf(game, opt){
   if(G0.lost) game.lost = (ctx) => G0.lost(ctx); if(G0.found) game.found = (ctx) => G0.found(ctx);
 
   /* ---------------- Bedienelemente ---------------- */
-  const J = { x: 0, y: 0, id: null, keys: {} };
+  const J = { x: 0, y: 0, id: null, keys: {} }, CJ = { x: 0, y: 0, id: null, t: 0 };
   function ui(){
     const css = document.createElement('style');
     css.textContent = `#tlJoy{position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:136px;height:136px;border-radius:50%;background:radial-gradient(circle,#fff2,#fff1 60%,#fff3);border:2px solid #fff5;z-index:7;display:none;touch-action:none}
     #tlKnob{position:absolute;left:43px;top:43px;width:50px;height:50px;border-radius:50%;background:${opt.accent || '#f3d08b'};box-shadow:0 3px 10px #0008;pointer-events:none}
     .tlBtn{position:fixed;right:calc(16px + env(safe-area-inset-right));z-index:7;display:none;border:0;border-radius:50%;color:#fff;font:inherit;box-shadow:0 4px 12px #0009;touch-action:none}
-    #tlJump{bottom:calc(84px + env(safe-area-inset-bottom));width:88px;height:88px;background:${opt.button || '#a3263a'};font-size:15px}
-    #tlFace{bottom:calc(182px + env(safe-area-inset-bottom));width:62px;height:62px;background:#0009;font-size:26px}
+    #tlCam{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(74px + env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,#fff2,#fff1 60%,#fff3);border:2px solid #fff5;z-index:7;display:none;touch-action:none}
+    #tlCam i{position:absolute;left:37px;top:37px;width:46px;height:46px;border-radius:50%;background:#ffffffcc;box-shadow:0 3px 10px #0008;pointer-events:none;font-style:normal;font-size:22px;line-height:46px;text-align:center}
+    #tlJump{bottom:calc(208px + env(safe-area-inset-bottom));right:calc(30px + env(safe-area-inset-right));width:80px;height:80px;background:${opt.button || '#a3263a'};font-size:14px}
+    #tlFace{bottom:calc(222px + env(safe-area-inset-bottom));right:calc(124px + env(safe-area-inset-right));width:56px;height:56px;background:#0009;font-size:24px}
     #tlJump b{display:block;font-size:28px;line-height:1}`;
     document.head.appendChild(css);
-    document.body.insertAdjacentHTML('beforeend', `<div id="tlJoy"><div id="tlKnob"></div></div><button class="tlBtn" id="tlJump"><b>⤴</b>Sprung</button><button class="tlBtn" id="tlFace">${opt.faceIcon || '😺'}</button>`);
+    document.body.insertAdjacentHTML('beforeend', `<div id="tlJoy"><div id="tlKnob"></div></div><div id="tlCam"><i>👁</i></div><button class="tlBtn" id="tlJump"><b>⤴</b>Sprung</button><button class="tlBtn" id="tlFace">${opt.faceIcon || '😺'}</button>`);
     const joy = document.getElementById('tlJoy'), knob = document.getElementById('tlKnob');
     const set = (e) => { const r = joy.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2); const l = Math.hypot(dx, dy), m = 52; if(l > m){ dx *= m/l; dy *= m/l; }
       knob.style.transform = `translate(${dx}px,${dy}px)`; J.x = dx/m; J.y = -dy/m; };
-    joy.addEventListener('pointerdown', e => { e.preventDefault(); C.sfx.audio(); J.id = e.pointerId; joy.setPointerCapture(e.pointerId); set(e); });
+    joy.addEventListener('pointerdown', e => { e.preventDefault(); C.sfx.audio(); J.id = e.pointerId; try{ joy.setPointerCapture(e.pointerId); }catch(_){} set(e); });
     joy.addEventListener('pointermove', e => { if(e.pointerId === J.id) set(e); });
     const rel = e => { if(e.pointerId !== J.id) return; J.id = null; J.x = J.y = 0; knob.style.transform = ''; };
     joy.addEventListener('pointerup', rel); joy.addEventListener('pointercancel', rel);
+    const cam = document.getElementById('tlCam'), ck = cam.querySelector('i');
+    const cset = (e) => { const r = cam.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2); const l = Math.hypot(dx, dy), m = 44; if(l > m){ dx *= m/l; dy *= m/l; }
+      ck.style.transform = `translate(${dx}px,${dy}px)`; CJ.x = dx/m; CJ.y = -dy/m; };
+    cam.addEventListener('pointerdown', e => { e.preventDefault(); C.sfx.audio(); CJ.id = e.pointerId; try{ cam.setPointerCapture(e.pointerId); }catch(_){} cset(e); });
+    cam.addEventListener('pointermove', e => { if(e.pointerId === CJ.id) cset(e); });
+    const crel = e => { if(e.pointerId !== CJ.id) return; CJ.id = null; CJ.x = CJ.y = 0; ck.style.transform = ''; CJ.t = 0; };
+    cam.addEventListener('pointerup', crel); cam.addEventListener('pointercancel', crel);
     document.getElementById('tlJump').addEventListener('pointerdown', e => { e.preventDefault(); C.sfx.audio(); TL.wantJump = true; });
     document.getElementById('tlFace').addEventListener('pointerdown', e => { e.preventDefault(); C.sfx.audio(); TL.wantFace = true; });
     addEventListener('keydown', e => { if(!TL.on) return; J.keys[e.key.toLowerCase()] = true; if(e.key === ' ') TL.wantJump = true; if(e.key.toLowerCase() === 'e') TL.wantFace = true; });
@@ -50,7 +59,8 @@ export function addTierlauf(game, opt){
     new MutationObserver(() => { const menu = document.getElementById('menu').style.display === 'flex', res = document.getElementById('res').style.display === 'flex';
       if(menu || res) controls(false); if(menu && TL.on) stopTL(); }).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['style'] });
   }
-  const controls = (on) => { for(const id of ['tlJoy', 'tlJump', 'tlFace']) document.getElementById(id).style.display = on ? 'block' : 'none'; if(!on){ J.x = J.y = 0; } };
+  const controls = (on) => { for(const id of ['tlJoy', 'tlJump', 'tlFace']) document.getElementById(id).style.display = on ? 'block' : 'none';
+    document.getElementById('tlCam').style.display = on && TL.stage === 'flat' ? 'block' : 'none'; if(!on){ J.x = J.y = 0; CJ.x = CJ.y = 0; } };
   const stick = () => { let x = J.x, y = J.y; const k = J.keys; if(k.w || k.arrowup) y = 1; if(k.s || k.arrowdown) y = -1; if(k.a || k.arrowleft) x = -1; if(k.d || k.arrowright) x = 1; const l = Math.hypot(x, y); return l > 1 ? { x: x/l, y: y/l, l: 1 } : { x, y, l }; };
 
   /* ---------------- Laden: Tier + Fell + Welt ---------------- */
@@ -193,7 +203,7 @@ export function addTierlauf(game, opt){
     // Tier: startet in der Karte
     TL.pos = st === 'flat' ? new T.Vector3(0, .55, -5.35) : new T.Vector3(0, -.6, 0); TL.vy = 0; TL.yaw = 0; TL.speed = 0; TL.air = false; TL.ground = 0;
     TL.intro = 0; TL.introFrom = TL.pos.clone(); TL.introTo = st === 'flat' ? new T.Vector3(0, 0, -3.95) : new T.Vector3(0, 0, .9);
-    TL.shot = null; TL.idleT = 0; TL.blinkT = 1.5; TL.blink = 0; TL.squint = 0; TL.jawT = 0; TL.score = 0; TL.balls = 0; TL.t = 0; TL.camYaw = TL.stage === 'flat' ? Math.PI : 0; TL.cp = null; TL.won = false;
+    TL.shot = null; TL.idleT = 0; TL.blinkT = 1.5; TL.blink = 0; TL.squint = 0; TL.jawT = 0; TL.score = 0; TL.balls = 0; TL.t = 0; TL.camYaw = TL.stage === 'flat' ? Math.PI : 0; TL.camOff = 0; TL.camPitch = 0; TL.cp = null; TL.won = false;
     TL.animal.visible = true; TL.animal.scale.setScalar(.05); TL.on = true; TL.air = true; C.snowAmount = st === 'flat' ? 0 : 1;
     for(const n of ['sprung', 'fauchen', 'putzen', 'sitzen', 'strecken']) TL.A[n] && TL.A[n].stop();
     oneShot('sprung', .3, 1.0); C.sfx.noise(.25, .25, 1200);
@@ -226,8 +236,12 @@ export function addTierlauf(game, opt){
     TL.model.updateMatrixWorld(true);
     const ax = new T.Vector3(1, 0, 0).applyQuaternion(TL.animal.getWorldQuaternion(_q())), up = new T.Vector3(0, 1, 0).applyQuaternion(TL.animal.getWorldQuaternion(_q()));
     // Kopf zum Wollknäuel drehen
-    const d = TL.ball.p.clone().sub(TL.pos); const rel = Math.atan2(d.x, d.z) - TL.yaw; let a = Math.atan2(Math.sin(rel), Math.cos(rel)); const near = d.length() < 4 && Math.abs(a) < 1.7 && !TL.shot;
-    TL.look = (TL.look || 0) + ((near ? Math.max(-.65, Math.min(.65, a)) : 0) - (TL.look || 0))*Math.min(1, dt*5);
+    // Kopf schaut dorthin, wo das Tier hinläuft (in Kurven etwas voraus); nur im Stehen schaut es dem Wollknäuel nach
+    const d = TL.ball.p.clone().sub(TL.pos); const rel = Math.atan2(d.x, d.z) - TL.yaw; let a = Math.atan2(Math.sin(rel), Math.cos(rel));
+    const moving = TL.speed > .12 || TL.air, near = !moving && d.length() < 4 && Math.abs(a) < 1.5 && !TL.shot;
+    let cr = (TL.camDirYaw ?? TL.yaw) - TL.yaw; cr = Math.atan2(Math.sin(cr), Math.cos(cr)); const camLook = !moving && TL.stage === 'flat' && Math.abs(TL.camOff || 0) > .3 && Math.abs(cr) < 1.9;
+    const want = moving ? Math.max(-.5, Math.min(.5, (TL.turnErr || 0)*.6)) : camLook ? Math.max(-.7, Math.min(.7, cr)) : near ? Math.max(-.6, Math.min(.6, a)) : 0;
+    TL.look = (TL.look || 0) + (want - (TL.look || 0))*Math.min(1, dt*(moving ? 8 : 4));
     worldRot(TL.neck, up, TL.look*.45); TL.model.updateMatrixWorld(true); worldRot(TL.head, up, TL.look*.55);
     if(TL.jawT > 0){ TL.jawT -= dt; TL.model.updateMatrixWorld(true); worldRot(TL.jaw, ax, Math.sin(Math.min(1, (.6 - TL.jawT)/.6)*Math.PI)*.42); }
   }
@@ -246,10 +260,11 @@ export function addTierlauf(game, opt){
       if(k >= 1){ TL.pos.y = 0; C.sfx.noise(.15, .2, 600); opt.voice ? opt.voice(C, 'ruf') : C.sfx.meow(1.05); TL.jawT = .6; } }
     // Richtung relativ zur Kamera
     const cam = C.camera; const cp = new T.Vector3().setFromMatrixPosition(cam.matrixWorld), cf = new T.Vector3(0, 0, -1).transformDirection(cam.matrixWorld);
-    const a0 = W.worldToLocal(cp.clone()), a1 = W.worldToLocal(cp.clone().add(cf)); let cfx = a1.x - a0.x, cfz = a1.z - a0.z; const cfl = Math.hypot(cfx, cfz) || 1; cfx /= cfl; cfz /= cfl;
+    const a0 = W.worldToLocal(cp.clone()), a1 = W.worldToLocal(cp.clone().add(cf)); let cfx = a1.x - a0.x, cfz = a1.z - a0.z; const cfl = Math.hypot(cfx, cfz) || 1; cfx /= cfl; cfz /= cfl; TL.camDirYaw = Math.atan2(cfx, cfz);
     const dx = cfx*s.y - cfz*s.x, dz = cfz*s.y + cfx*s.x;
     const vmax = GV.g*1.05, want = s.l*vmax;
-    if(s.l > .08){ TL.idleT = 0; let dy = Math.atan2(dx, dz) - TL.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); TL.yaw += Math.max(-1, Math.min(1, dy))*Math.min(1, dt*7)*(TL.air ? .4 : 1);
+    TL.turnErr = 0;
+    if(s.l > .08){ TL.idleT = 0; let dy = Math.atan2(dx, dz) - TL.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); TL.turnErr = dy; TL.yaw += Math.max(-1, Math.min(1, dy))*Math.min(1, dt*7)*(TL.air ? .4 : 1);
       if(TL.shot && TL.shot.name !== 'sprung') endShot(.2); }
     else TL.idleT += dt;
     TL.speed += (want*(s.l > .08 ? Math.max(.2, Math.cos(Math.min(1.5, Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - TL.yaw), Math.cos(Math.atan2(dx, dz) - TL.yaw)))))) : 0) - TL.speed)*Math.min(1, dt*(TL.air ? .5 : 4));
@@ -293,7 +308,11 @@ export function addTierlauf(game, opt){
     if(!TL.cp || TL.intro < .05) TL.cp = new T.Vector3(0, 1.25, -1.75);
     if(TL.intro < 1){ const k = TL.intro; TL.cp.lerp(new T.Vector3(0, 1.25, -1.75), Math.min(1, dt*2)); cam.position.copy(TL.cp); cam.lookAt(TL.pos.x, .55, TL.pos.z - .4*(1 - k)); return; }
     let d = TL.yaw - TL.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); TL.camYaw += d*Math.min(1, dt*(TL.speed > .3 ? 1.6 : 0));
-    const tgt = new T.Vector3(TL.pos.x, TL.pos.y*.6 + .4, TL.pos.z); const want = new T.Vector3(tgt.x - Math.sin(TL.camYaw)*2.35, 1.2 + TL.pos.y*.4, tgt.z - Math.cos(TL.camYaw)*2.35);
+    // Kamera-Joystick: rundherum umschauen (links/rechts) und höher/tiefer; beim Laufen kehrt die Kamera langsam hinter das Tier zurück
+    TL.camOff = (TL.camOff || 0) + CJ.x*2.4*dt; TL.camPitch = Math.max(-.3, Math.min(.7, (TL.camPitch || 0) + CJ.y*1.3*dt)); CJ.t += dt;
+    if(CJ.id === null && TL.speed > .3 && CJ.t > 1.2){ TL.camOff *= Math.max(0, 1 - dt*1.2); TL.camPitch *= Math.max(0, 1 - dt*1.2); }
+    const yc = TL.camYaw + TL.camOff, dist = 2.35*Math.cos(TL.camPitch*.8);
+    const tgt = new T.Vector3(TL.pos.x, TL.pos.y*.6 + .4, TL.pos.z); const want = new T.Vector3(tgt.x - Math.sin(yc)*dist, 1.2 + TL.pos.y*.4 + TL.camPitch*2.0, tgt.z - Math.cos(yc)*dist);
     want.x = Math.max(-5.7, Math.min(5.7, want.x)); want.z = Math.max(-5.7, Math.min(5.7, want.z)); TL.cp.lerp(want, Math.min(1, dt*4)); cam.position.copy(TL.cp); cam.lookAt(tgt); }
   function ball(dt, live){ const b = TL.ball; b.cool -= dt;
     const d = new T.Vector3(b.p.x - TL.pos.x, 0, b.p.z - TL.pos.z), dl = d.length();
