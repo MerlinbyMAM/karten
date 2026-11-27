@@ -88,11 +88,22 @@ function breathe(dt, t, on){ S.bop = Math.max(0, (S.bop || 0) - dt*3); S.guitT =
   S.mouse.scale.set(1 + S.bop*.03, 1 + S.bop*.08 + Math.abs(Math.sin(ph*Math.PI*2))*.02*on, 1); S.mouse.rotation.z = Math.sin(ph*Math.PI)*.04*on;
   S.crown.forEach((g, i) => { const v = Math.max(0, Math.sin(t*2.6 + i*1.7)); g.material.opacity = v*v*.9; g.scale.setScalar(.03 + v*.03); });
   S.guit.material.opacity = S.guitT*.6; }
-function pluck(f, v){ const AC = C.sfx.audio(); const t0 = AC.currentTime; const master = AC.destination;
-  [1, 2, 3, 4].forEach((h, i) => { const o = AC.createOscillator(), g = AC.createGain(), lp = AC.createBiquadFilter(); o.type = i ? 'sine' : 'triangle'; o.frequency.value = f*h;
-    lp.type = 'lowpass'; lp.frequency.setValueAtTime(4000, t0); lp.frequency.exponentialRampToValueAtTime(600, t0 + .8);
-    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v/(h*h*.8 + .2), t0 + .006); g.gain.exponentialRampToValueAtTime(.0005, t0 + 1.6/h);
-    o.connect(lp); lp.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 1.7); }); }
+const KS = {};
+function pluck(f, v){ const AC = C.sfx.audio(), sr = AC.sampleRate; const key = Math.round(f);
+  if(!KS[key]){ const len = Math.floor(sr*2.2), N = Math.max(2, Math.round(sr/f)), buf = AC.createBuffer(1, len, sr), d = buf.getChannelData(0), ring = new Float32Array(N);
+    let prev = 0; for(let i = 0; i < N; i++){ const r = Math.random()*2 - 1; ring[i] = (r + prev)*.5; prev = r; }   // weicher Anschlag (Daumen statt Plektrum)
+    const damp = f > 500 ? .993 : .996; let idx = 0;
+    for(let i = 0; i < len; i++){ const nx = (idx + 1) % N; const val = ring[idx]; d[i] = val; ring[idx] = damp*.5*(val + ring[nx]); idx = nx; }
+    KS[key] = buf; }
+  const t0 = AC.currentTime, src = AC.createBufferSource(); src.buffer = KS[key];
+  const body = AC.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 220; body.Q.value = 1.2; body.gain.value = 6;     // Holzkorpus
+  const air = AC.createBiquadFilter(); air.type = 'peaking'; air.frequency.value = 110; air.Q.value = 2; air.gain.value = 4;
+  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+  const g = AC.createGain(); g.gain.value = v*3.2;
+  src.connect(body); body.connect(air); air.connect(lp); lp.connect(g); g.connect(AC.destination); src.start(t0);
+  // leiser Basston eine Oktave tiefer (wie Daumen auf der tiefen Saite) bei jedem 4. Treffer
+  if((S.combo || 0) % 4 === 1 && f/2 > 70) setTimeout(() => pluck2(f/2, v*.5), 0); }
+function pluck2(f, v){ const keep = S.combo; S.combo = 0; pluck(f, v); S.combo = keep; }
 function fade(m, up){ S.fx.push({ m, v: new T.Vector3(0, up ? .25 : -.05, up ? .2 : 0), life: .35, g: 0, grow: up ? 2.5 : 0 }); }
 function burst(x, y, n){ for(let i = 0; i < n; i++){ const s = new T.Sprite(new T.SpriteMaterial({ map: S.starTex, transparent: true, depthWrite: false })); s.position.set(x, y, .02); s.scale.setScalar(.03 + Math.random()*.02); C.root.add(s);
   const a = Math.random()*Math.PI*2; S.fx.push({ m: s, v: new T.Vector3(Math.cos(a)*.35, Math.sin(a)*.35 + .2, .15 + Math.random()*.2), life: .7 + Math.random()*.3, g: .6 }); } }
