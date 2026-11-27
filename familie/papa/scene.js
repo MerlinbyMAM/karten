@@ -6,10 +6,10 @@ import { startFamily } from '../core3d.js?v=2';
 const A = await (await fetch('assets.json?v=1')).json();
 const IW = 1152;
 let T, S = {}, C;
-const HIT = .45, NEAR = .95;
+const HS = .5, HIT = .4, NEAR = .85;   // Häuser halb so groß, Trefferzone am Kamin
 // Höhe, auf der ein Geschenk aufkommt: Kamin, Dach oder Schneefeld
 function hitHeight(x, y){ let z = .03; for(const h of S.houses || []){ const c = Math.cos(-h.rz), sn = Math.sin(-h.rz), dx = x - h.hx, dy = y - h.hy, lx = dx*c - dy*sn, ly = dx*sn + dy*c;
-  if(Math.abs(lx) < .8 && Math.abs(ly) < .56) z = Math.max(z, .9 + Math.max(0, .54 - Math.abs(ly))/.54*.93); if(Math.hypot(x - h.x, y - h.y) < .16) z = Math.max(z, 1.75); } return z; }
+  if(Math.abs(lx) < .8*HS && Math.abs(ly) < .56*HS) z = Math.max(z, (.9 + Math.max(0, .54 - Math.abs(ly)/HS)/.54*.93)*HS); if(Math.hypot(x - h.x, y - h.y) < .16*HS) z = Math.max(z, 1.75*HS); } return z; }
 const G = 6, THR = 8, DRAG = .12, VS = 1.7, VMAX = 9, ROOM = 26, CEIL = 16;
 // ---------- Knüppel (DOM) ----------
 const stickCss = `.stk{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#ffffff1a,#ffffff08 70%);border:2px solid #ffffff55;z-index:7;display:none;touch-action:none}
@@ -41,8 +41,10 @@ const NAMES = { rud: 'Seite', ele: 'Höhe', ail: 'Quer', thr: 'Gas' };
 let MODE = 1; try{ MODE = +localStorage.getItem('mamfam_papa_mode') || 1; }catch(e){}
 let thrY = 1; const setters = {};
 const thrSide = () => MODES[MODE].L[1] === 'thr' ? 'L' : 'R';
-function onStick(side, x, y){ const [ax, ay] = MODES[MODE][side]; K[ax] = x;
-  if(ay === 'thr'){ thrY = y; K.thr = (1 - y)/2; document.querySelector('#thrBar div').style.height = (K.thr*100) + '%'; } else K[ay] = y; }
+// Expo wie am Sender: um die Mitte feinfühlig, voller Ausschlag bleibt erhalten (Gas linear)
+const EXPO = .65, expo = v => Math.sign(v)*((1 - EXPO)*Math.abs(v) + EXPO*Math.abs(v)**3);
+function onStick(side, x, y){ const [ax, ay] = MODES[MODE][side]; K[ax] = expo(x);
+  if(ay === 'thr'){ thrY = y; K.thr = (1 - y)/2; document.querySelector('#thrBar div').style.height = (K.thr*100) + '%'; } else K[ay] = expo(y); }
 stick(document.getElementById('stL'), (x, y) => onStick('L', x, y), set => { setters.L = set; set(0, MODES[MODE].L[1] === 'thr' ? thrY : 0); });
 stick(document.getElementById('stR'), (x, y) => onStick('R', x, y), set => { setters.R = set; set(0, MODES[MODE].R[1] === 'thr' ? thrY : 0); });
 function setThrKnob(){ document.querySelector('#st' + thrSide() + ' i').style.transform = `translate(0px,${thrY*46}px)`; document.querySelector('#thrBar div').style.height = (K.thr*100) + '%'; }
@@ -85,17 +87,17 @@ const game = {
     S.houses = []; S.village = new T.Group(); root.add(S.village);
     const wallM = new T.MeshStandardMaterial({ color: 0xe9d8b8, roughness: .9 }), roofM = new T.MeshStandardMaterial({ color: 0x8a2a22, roughness: .8 }), snowM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }),
       chM = new T.MeshStandardMaterial({ color: 0x7a4a3a, roughness: .9 }), winM = new T.MeshBasicMaterial({ color: 0xffd27a }), doorM = new T.MeshStandardMaterial({ color: 0x4a2a18 });
-    for(const [hx, hy, rz] of [[-7.5, 5.5, .3], [-3.5, 9.5, -.2], [2.5, 7.5, .1], [7.5, 4.5, -.4], [9.5, 10.5, .2], [-9.5, 11, .5], [0.5, 12.5, 0]]){
-      const g = new T.Group(); g.position.set(hx, hy, 0); g.rotation.z = rz; S.village.add(g);
+    for(const [hx, hy, rz] of [[-14, 9, .3], [-8, 15, -.2], [-1, 18, .1], [6, 16, -.4], [12, 11, .2], [-16, 15, .5], [15, 4, 0]]){
+      const g = new T.Group(); g.position.set(hx, hy, 0); g.rotation.z = rz; g.scale.setScalar(HS); S.village.add(g);
       const body = new T.Mesh(new T.BoxGeometry(1.4, 1.1, .9), wallM); body.position.z = .45; g.add(body);
       const rg = new T.CylinderGeometry(.62, .62, 1.6, 3, 1); rg.rotateZ(-Math.PI/2); const roof = new T.Mesh(rg, roofM); roof.position.z = 1.21; g.add(roof);
       const cap = new T.Mesh(new T.BoxGeometry(1.66, .14, .08), snowM); cap.position.set(0, 0, 1.82); g.add(cap);
       const ch = new T.Mesh(new T.BoxGeometry(.26, .26, .8), chM); ch.position.set(.38, .18, 1.35); g.add(ch);
       for(const [wx, wy] of [[-.4, -.551], [.4, -.551], [-.4, .551], [.4, .551]]){ const w = new T.Mesh(new T.PlaneGeometry(.28, .3), winM); w.position.set(wx, wy, .55); w.rotation.x = Math.PI/2; if(wy > 0) w.rotation.y = Math.PI; g.add(w); }
       const door = new T.Mesh(new T.PlaneGeometry(.26, .5), doorM); door.position.set(0, -.552, .25); door.rotation.x = Math.PI/2; g.add(door);
-      const glow = S.glow(0xffb050, .9); glow.position.set(hx, hy, .5); glow.material.opacity = .25;
+      const glow = S.glow(0xffb050, .9*HS); glow.position.set(hx, hy, .5*HS); glow.material.opacity = .25;
       const c = ch.getWorldPosition(new T.Vector3()); const cl = root.worldToLocal(c.clone());
-      S.houses.push({ x: cl.x, y: cl.y, z: 1.75, hx, hy, rz }); }
+      S.houses.push({ x: cl.x, y: cl.y, z: 1.75*HS, hx, hy, rz }); }
     S.beacon = new T.Mesh(new T.CylinderGeometry(.035, .035, 1.6, 16, 1, true), new T.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: .35, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
     S.beacon.rotation.x = Math.PI/2; S.beacon.visible = false; root.add(S.beacon);
     // Abwurfziel deutlich: goldene Zielscheibe am Boden (innen = Treffer, Ring = knapp), dicke Lichtsäule, großes Geschenk-Symbol oben
@@ -209,8 +211,8 @@ function fwd(){ if(!S.Q) setQ(); return AX().applyQuaternion(S.Q); }
 function fly(dt){
   const thr = K.thr, sf = Math.max(.35, Math.min(1.3, S.v/4)), q = new T.Quaternion();
   // Ruder wirken im Flugzeug-Koordinatensystem: Quer = Rolle, Höhe = Nicken, Seite = Gieren
-  S.Q.multiply(q.setFromAxisAngle(AX(), K.ail*3.4*sf*dt));
-  S.Q.multiply(q.setFromAxisAngle(AY(), -K.ele*2.6*sf*dt));
+  S.Q.multiply(q.setFromAxisAngle(AX(), K.ail*2.9*sf*dt));
+  S.Q.multiply(q.setFromAxisAngle(AY(), -K.ele*2.2*sf*dt));
   S.Q.multiply(q.setFromAxisAngle(AZ(), -K.rud*1.5*sf*dt));
   fromQ(); const u = S.up, f = fwd();
   // Kurvenflug: Schräglage dreht den Segler (nur in Normallage), Rückenflug ohne Effekt
