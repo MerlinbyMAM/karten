@@ -3,7 +3,7 @@
 // Raum-Modus (Android/WebXR): Karte auf dem Tisch antippen, dann frei im Raum fliegen.
 // Ohne Kamera: Ansicht aus Pilotensicht am Rand des Flugfelds.
 import { startFamily } from '../core3d.js?v=2';
-const A = await (await fetch('assets.json?v=2')).json();
+const A = await (await fetch('assets.json?v=3')).json();
 const IW = 1152;
 let T, S = {}, C;
 const ZONES = [1.1, 2.3, 3.5, 4.7, 5.9], HIT = ZONES[1], NEAR = ZONES[4];   // riesige Zielscheibe: Mitte 150, dann 100/70/45/25 Punkte   // Häuser halb so groß, Trefferzone am Kamin
@@ -68,10 +68,10 @@ const game = {
     const at = (o, x, y, z = 0) => { const p = px(x, y); o.position.set(p.x, p.y, z); return o; };
     // gedruckter Segler + Fahne (zum Abheben) und Flicken darunter
     const b = (k) => { const [x0, y0, x1, y1] = A[k]; return { w: (x1-x0)/IW, h: (y1-y0)/IW, cx: (x0+x1)/2, cy: (y0+y1)/2 }; };
-    const pl = b('platz'); S.platz = at(ctx.sprite('platz.png?v=2', pl.w, pl.h), pl.cx, pl.cy, .0005); S.platz.visible = false; root.add(S.platz);
-    const sg = b('segler'); S.print = at(ctx.sprite('segler.png?v=2', sg.w, sg.h), sg.cx, sg.cy, .002); S.print.visible = false; root.add(S.print);
-    const fa = b('fahne'); S.fahneTex = ctx.tex('fahne.png?v=2'); S.fahneSize = [fa.w, fa.h];
-    S.printPos = px(sg.cx + 120, sg.cy - 20);   // Rumpfmitte
+    const pl = b('platz'); S.platz = at(ctx.sprite('platz.png?v=3', pl.w, pl.h), pl.cx, pl.cy, .0005); S.platz.visible = false; root.add(S.platz);
+    const sg = b('segler'); S.print = at(ctx.sprite('segler.png?v=3', sg.w, sg.h), sg.cx, sg.cy, .002); S.print.visible = false; root.add(S.print);
+    const fa = b('fahne'); S.fahneTex = ctx.tex('fahne.png?v=3'); S.fahneSize = [fa.w, fa.h];
+    S.printPos = px(sg.cx - 35, sg.cy + 15);   // Rumpfmitte
     // 3D-Segler (eigenes Modell: weiß, rote Randbögen, Krone am Seitenleitwerk)
     S.plane = buildGlider(); S.plane.visible = false; root.add(S.plane);
     // Schleppbanner (verformbar)
@@ -184,7 +184,7 @@ function approachStart(){ // Queranflug weit draußen, dann selbst in den Endanf
   C.hint('Queranflug: in Ruhe auf die Pistenachse eindrehen, dann Endanflug – mit Gas die Höhe halten, über dem Kranz Gas raus und aufsetzen.', 6000); }
 function liftOff(dt){ S.liftT += dt; const a = Math.min(1, S.liftT/1.6), e = a*a*(3 - 2*a);
   S.print.visible = a < .25; S.print.material.opacity = 1 - a*4; S.platz.visible = true; S.plane.visible = a > .12; S.banner.visible = a > .2;
-  S.pos.set(S.printPos.x + e*.6, S.printPos.y + e*.3, .01 + e*1.4); S.pitch = .35*(1 - e) + .05; S.yaw = .12 + e*.5; S.roll = -Math.sin(a*Math.PI)*.35; S.v = 1 + e*3.5; setQ();
+  S.pos.set(S.printPos.x - e*.6, S.printPos.y + e*.3, .01 + e*1.4); S.pitch = .35*(1 - e) + .05; S.yaw = Math.PI - .12 - e*.5; S.roll = Math.sin(a*Math.PI)*.35; S.v = 1 + e*3.5; setQ();   // gedruckter Segler fliegt nach links
   if(S.liftT < .05) C.sfx.noise(.6, .12, 800);
   if(a >= 1){ S.phase = 'fly'; K.thr = .55; thrY = -.1; setThrKnob(); if(S.mode === 'landung'){ approachStart(); } } }
 // Lage als Quaternion (erlaubt Rollen, Loopings, Turns); yaw/pitch/roll werden daraus abgeleitet
@@ -311,7 +311,7 @@ async function xrStart(ctx){ await ctx.custom(async (c) => { const THREE = c.THR
   session.addEventListener('end', () => location.reload());
   return { renderer, scene, camera, input: document.body }; }); }
 const cfg = { id: 'papa', title: 'König der Lüfte', sub: 'Frohe Weihnachten, Papa! Dein Segler wartet auf der Karte – Knüppel in die Hand und ab in die Luft.', emoji: '👑✈️🎄',
-  accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', sky: '#14254a', ovA: 'rgba(25,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 3, karte: 'karte.jpg?v=3', lay: true, freeAnchor: true, snow: true,
+  accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', sky: '#14254a', ovA: 'rgba(25,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 4, karte: 'karte.jpg?v=4', lay: true, freeAnchor: true, snow: true,
   onARClick(){ try{ if(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); }catch(e){} },
   modes: [ { id: 'rund', icon: '✨', name: 'Rundflug', desc: 'Durch 10 goldene Kranz-Ringe – Rollen, Loopings und Turns erlaubt!' },
            { id: 'post', icon: '🎁', name: 'Christkind-Luftpost', desc: 'Geschenke auf die riesige Zielscheibe im Schnee werfen – die Mitte zählt am meisten.' },
