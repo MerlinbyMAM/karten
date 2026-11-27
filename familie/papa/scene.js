@@ -6,6 +6,7 @@ import { startFamily } from '../core3d.js?v=2';
 const A = await (await fetch('assets.json?v=1')).json();
 const IW = 1152;
 let T, S = {}, C;
+const HIT = .22, NEAR = .45;
 const G = 6, THR = 8, DRAG = .12, VS = 1.7, VMAX = 9, ROOM = 26, CEIL = 16;
 // ---------- Knüppel (DOM) ----------
 const stickCss = `.stk{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#ffffff1a,#ffffff08 70%);border:2px solid #ffffff55;z-index:7;display:none;touch-action:none}
@@ -14,9 +15,12 @@ const stickCss = `.stk{position:fixed;bottom:calc(18px + env(safe-area-inset-bot
 #thrBar{position:fixed;right:170px;bottom:calc(30px + env(safe-area-inset-bottom));width:10px;height:120px;border-radius:5px;background:#0006;border:1px solid #fff5;z-index:7;display:none;overflow:hidden}
 #thrBar div{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#ffd166,#f77f00)}
 #gift{position:fixed;left:178px;bottom:calc(60px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;border:2px solid #ffd166;background:#a3263acc;font-size:30px;z-index:7;display:none}
-#xrBtn{display:none}`;
+#xrBtn{display:none}
+#gift.jetzt{background:#2a9d4a;box-shadow:0 0 0 6px #5cff7a88,0 0 24px #5cff7a;transform:scale(1.12)}
+#tgtArrow{position:fixed;width:56px;height:56px;z-index:6;display:none;pointer-events:none}
+#tgtArrow i{position:absolute;inset:0;font-style:normal;font-size:40px;line-height:56px;text-align:center;color:#ffd166;text-shadow:0 0 8px #000}`;
 document.head.insertAdjacentHTML('beforeend', `<style>${stickCss}</style>`);
-document.body.insertAdjacentHTML('beforeend', `<div class="stk l" id="stL"><b>Höhe · Seite</b><i></i></div><div class="stk r" id="stR"><b>Gas · Quer</b><i></i></div><div id="thrBar"><div></div></div><button id="gift">🎁</button>`);
+document.body.insertAdjacentHTML('beforeend', `<div class="stk l" id="stL"><b>Höhe · Seite</b><i></i></div><div class="stk r" id="stR"><b>Gas · Quer</b><i></i></div><div id="thrBar"><div></div></div><button id="gift">🎁</button><div id="tgtArrow"><i>➤</i></div>`);
 const K = { thr: 0, rud: 0, ele: 0, ail: 0 };
 function stick(el, onMove, center){
   const knob = el.querySelector('i'); let id = null, r = 0, cx = 0, cy = 0;
@@ -45,7 +49,7 @@ function applyMode(m){ MODE = m; try{ localStorage.setItem('mamfam_papa_mode', m
   for(const sd of ['L', 'R']) if(setters[sd]) setters[sd](0, MODES[m][sd][1] === 'thr' ? thrY : 0);
   document.querySelectorAll('.mbtn').forEach(b => b.classList.toggle('on', +b.dataset.m === m)); }
 const modeText = () => { const L = MODES[MODE].L.map(a => NAMES[a]), R = MODES[MODE].R.map(a => NAMES[a]); return `Mode ${MODE} – links: ${L[1]} und ${L[0]}, rechts: ${R[1]} und ${R[0]}.`; };
-function sticks(on){ for(const id of ['stL', 'stR', 'thrBar']) document.getElementById(id).style.display = on ? 'block' : 'none'; document.getElementById('gift').style.display = on && S.mode === 'post' ? 'block' : 'none'; }
+function sticks(on){ for(const id of ['stL', 'stR', 'thrBar']) document.getElementById(id).style.display = on ? 'block' : 'none'; if(!on) document.getElementById('tgtArrow').style.display = 'none'; document.getElementById('gift').style.display = on && S.mode === 'post' ? 'block' : 'none'; }
 document.getElementById('gift').addEventListener('pointerdown', e => { e.stopPropagation(); dropGift(); });
 // ---------- Lagesensor (Raumflug, wenn die Karte aus dem Bild ist) ----------
 const ori = { q: null };
@@ -77,6 +81,18 @@ const game = {
     S.houses = [[135, 1110], [300, 1005], [525, 1035], [585, 1080], [795, 1050], [1020, 1140]].map(h => { const p = px(h[0], h[1]); return { x: p.x, y: p.y }; });
     S.beacon = new T.Mesh(new T.CylinderGeometry(.035, .035, 1.6, 16, 1, true), new T.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: .35, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
     S.beacon.rotation.x = Math.PI/2; S.beacon.visible = false; root.add(S.beacon);
+    // Abwurfziel deutlich: goldene Zielscheibe am Boden (innen = Treffer, Ring = knapp), dicke Lichtsäule, großes Geschenk-Symbol oben
+    const add = (m) => { m.material.transparent = true; m.material.depthWrite = false; return m; };
+    S.tgt = new T.Group(); S.tgt.visible = false; root.add(S.tgt);
+    S.tgtIn = add(new T.Mesh(new T.CircleGeometry(HIT, 48), new T.MeshBasicMaterial({ color: 0xffd166, opacity: .55, blending: T.AdditiveBlending }))); S.tgtIn.position.z = .006; S.tgt.add(S.tgtIn);
+    S.tgtOut = add(new T.Mesh(new T.RingGeometry(HIT + .02, NEAR, 64), new T.MeshBasicMaterial({ color: 0xff5a5a, opacity: .35, blending: T.AdditiveBlending }))); S.tgtOut.position.z = .005; S.tgt.add(S.tgtOut);
+    for(const r of [HIT, NEAR]){ const e = add(new T.Mesh(new T.RingGeometry(r - .012, r, 64), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); e.position.z = .007; S.tgt.add(e); }
+    S.pillar = add(new T.Mesh(new T.CylinderGeometry(.06, .11, 5, 24, 1, true), new T.MeshBasicMaterial({ color: 0xffd166, opacity: .3, blending: T.AdditiveBlending, side: T.DoubleSide }))); S.pillar.rotation.x = Math.PI/2; S.pillar.position.z = 2.5; S.tgt.add(S.pillar);
+    const gc = document.createElement('canvas'); gc.width = gc.height = 128; const gx = gc.getContext('2d'); gx.font = '96px serif'; gx.textAlign = 'center'; gx.textBaseline = 'middle'; gx.fillText('🎁', 64, 70);
+    S.tgtIcon = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(gc), transparent: true, depthWrite: false })); S.tgtIcon.position.z = 5.3; S.tgtIcon.scale.setScalar(.7); S.tgt.add(S.tgtIcon);
+    // Landepunkt-Vorhersage: zeigt am Boden, wo das Geschenk aufkäme, wenn du JETZT wirfst
+    S.pred = add(new T.Mesh(new T.RingGeometry(.05, .085, 32), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); S.pred.visible = false; root.add(S.pred);
+    S.predDot = add(new T.Mesh(new T.CircleGeometry(.03, 16), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); S.pred.add(S.predDot);
     const k = A.kranz; S.kranz = px(k[0], k[1]); S.kranzR = A.kranzR/IW;
     S.target = new T.Mesh(new T.RingGeometry(S.kranzR*.9, S.kranzR*1.1, 48), new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: .0, blending: T.AdditiveBlending, depthWrite: false }));
     S.target.position.set(S.kranz.x, S.kranz.y, .003); root.add(S.target);
@@ -107,7 +123,7 @@ const game = {
     S.mode = mode; S.score = 0; S.t = 0; S.crashT = 0; S.landed = 0; S.tries = 0; S.giftsLeft = 8; S.hits = 0;
     clearObjs(); resetFlight(false); S.phase = 'lift'; S.liftT = 0;
     if(mode === 'rund'){ makeThermals(); makeRings(); ctx.hint(modeText() + ' Flieg durch die goldenen Ringe – Thermik (Funkeln) trägt dich nach oben!', 6500); }
-    if(mode === 'post'){ makeThermals(); nextHouse(); ctx.hint('Flieg tief über das Dorf und wirf mit 🎁 die Geschenke in den leuchtenden Kamin!', 5500); }
+    if(mode === 'post'){ makeThermals(); nextHouse(); ctx.hint('Flieg zur goldenen Lichtsäule über dem Dorf (der Pfeil am Rand zeigt die Richtung). Der kleine Kreis am Boden zeigt, wo dein Geschenk landet – wird er GRÜN, drück 🎁!', 8000); }
     if(mode === 'landung'){  }
     sticks(true); hud();
   },
@@ -228,22 +244,38 @@ function rings(dt, t){ if(S.mode !== 'rund' || S.ringIdx >= S.rings.length) retu
   // Durchflug: Abstand zur Ringebene klein und innerhalb des Rings
   const loc = m.worldToLocal(C.root.localToWorld(S.pos.clone())); if(Math.abs(loc.z) < .25 && Math.hypot(loc.x, loc.y) < .72){
     S.ringIdx++; S.score += 100; C.sfx.win(); C.toast('Ring ' + S.ringIdx + '/10 ✨', 700); burst(m.position, 24); m.visible = false; hud(); } }
-function nextHouse(){ S.house = S.houses[Math.floor(Math.random()*S.houses.length)]; S.beacon.visible = true; S.beacon.position.set(S.house.x, S.house.y, .8); }
-function beacon(t){ if(S.beacon.visible) S.beacon.material.opacity = .22 + Math.sin(t*5)*.12; }
+function nextHouse(){ let h; do { h = S.houses[Math.floor(Math.random()*S.houses.length)]; } while(S.houses.length > 1 && h === S.house); S.house = h;
+  S.beacon.visible = false; S.tgt.visible = true; S.tgt.position.set(h.x, h.y, 0); }
+function beacon(t){ if(!S.tgt || !S.tgt.visible) return; const p = .5 + .5*Math.sin(t*5); S.pillar.material.opacity = .2 + p*.2; S.tgtIn.material.opacity = .4 + p*.3; S.tgtIcon.position.z = 5.3 + Math.sin(t*2)*.15; S.tgt.rotation.z += .004;
+  predict(); arrow(); }
+// Flugbahn des Geschenks vorausberechnen (gleiche Physik wie beim Abwurf)
+function predict(){ const on = S.mode === 'post' && S.phase === 'fly' && S.giftsLeft > 0; S.pred.visible = on; if(!on) return;
+  const p = S.pos.clone(); p.z -= .05; const v = fwd().multiplyScalar(S.v*.8), h = 1/60;
+  for(let i = 0; i < 600 && p.z > .03; i++){ v.z -= G*.7*h; v.multiplyScalar(Math.pow(.6, h)); p.addScaledVector(v, h); }
+  S.pred.position.set(p.x, p.y, .009); const d = Math.hypot(p.x - S.house.x, p.y - S.house.y);
+  const col = d < HIT ? 0x5cff7a : d < NEAR ? 0xffd166 : 0xffffff; S.pred.material.color.setHex(col); S.predDot.material.color.setHex(col); S.pred.scale.setScalar(d < HIT ? 1.4 : 1);
+  S.predIn = d < HIT; document.getElementById('gift').classList.toggle('jetzt', d < HIT); }
+// Pfeil am Bildschirmrand zeigt zum Ziel, wenn es nicht im Bild ist
+function arrow(){ const el = document.getElementById('tgtArrow'); if(!(S.mode === 'post' && C.running)){ el.style.display = 'none'; return; }
+  const w = C.root.localToWorld(new T.Vector3(S.house.x, S.house.y, .3)), q = w.clone().project(C.camera); const behind = q.z > 1;
+  let x = q.x, y = q.y; if(behind){ x = -x; y = -y; } const off = behind || Math.abs(x) > .85 || Math.abs(y) > .85;
+  const dist = Math.round(C.root.localToWorld(S.pos.clone()).distanceTo(w)*10)/10;
+  if(!off){ el.style.display = 'none'; return; } const a = Math.atan2(-y, x), r = Math.min(innerWidth, innerHeight)*.38;
+  el.style.display = 'block'; el.style.left = (innerWidth/2 + Math.cos(a)*r - 28) + 'px'; el.style.top = (innerHeight/2 + Math.sin(a)*r - 28) + 'px'; el.querySelector('i').style.transform = `rotate(${a}rad)`; }
 function dropGift(){ if(S.mode !== 'post' || S.phase !== 'fly' || S.giftsLeft <= 0) return; S.giftsLeft--; hud();
   const mr = new T.MeshStandardMaterial({ color: 0xc81e2c }), mg = new T.MeshStandardMaterial({ color: 0xd4a83a, emissive: 0x332200 }); const m = new T.Mesh(new T.BoxGeometry(.07, .07, .07), [mr, mr, mr, mr, mg, mg]);
   m.position.copy(S.pos); m.position.z -= .05; C.root.add(m); S.gifts.push({ m, v: fwd().multiplyScalar(S.v*.8) }); C.sfx.tone(520, .12, 'triangle', .1, 0, 300); }
 function gifts(dt){ S.gifts = S.gifts.filter(g => { g.v.z -= G*.7*dt; g.v.multiplyScalar(Math.pow(.6, dt)); g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += dt*4; g.m.rotation.y += dt*3;
   if(g.m.position.z <= .03){ const d = Math.hypot(g.m.position.x - S.house.x, g.m.position.y - S.house.y);
-    if(d < .13){ S.hits++; S.score += 150 - Math.round(d*500); C.sfx.win(); C.toast('Ins Schwarze! 🎁 +' + (150 - Math.round(d*500)), 900); burst(g.m.position, 26); nextHouse(); }
-    else if(d < .3){ S.score += 40; C.sfx.catch(); C.toast('Knapp daneben +40', 700); burst(g.m.position, 8); }
+    if(d < HIT){ S.hits++; S.score += 150 - Math.round(d*300); C.sfx.win(); C.toast('Volltreffer im Kamin! 🎁 +' + (150 - Math.round(d*300)), 900); burst(g.m.position, 26); nextHouse(); }
+    else if(d < NEAR){ S.score += 40; C.sfx.catch(); C.toast('Knapp daneben +40', 700); burst(g.m.position, 8); }
     else { C.sfx.noise(.25, .1, 2000); C.toast('Daneben – im Schnee gelandet', 700); burst(g.m.position, 6, 0xffffff); }
     hud(); C.root.remove(g.m); return false; } return true; }); }
 function burst(p, n, col = 0xffe08a){ for(let i = 0; i < n; i++){ const s = S.glow(col, .05 + Math.random()*.05); s.position.copy(p); const a = Math.random()*Math.PI*2, b = Math.random()*Math.PI;
   S.fx.push({ m: s, v: new T.Vector3(Math.cos(a)*Math.sin(b), Math.sin(a)*Math.sin(b), Math.cos(b)).multiplyScalar(.6 + Math.random()), life: .9 + Math.random()*.5 }); } }
 function fx(dt){ S.fx = S.fx.filter(f => { f.life -= dt; f.v.z -= 1.2*dt; f.m.position.addScaledVector(f.v, dt); f.m.material.opacity = Math.min(1, f.life*1.5); if(f.life <= 0){ f.m.parent.remove(f.m); return false; } return true; }); }
 function clearObjs(){ for(const th of S.therm) th.parts.forEach(p => p.parent && p.parent.remove(p)); S.therm = []; S.rings.forEach(m => m.parent && m.parent.remove(m)); S.rings = []; S.ringIdx = 0;
-  S.gifts.forEach(g => g.m.parent && g.m.parent.remove(g.m)); S.gifts = []; S.beacon.visible = false; S.target.material.opacity = 0; }
+  S.gifts.forEach(g => g.m.parent && g.m.parent.remove(g.m)); S.gifts = []; S.beacon.visible = false; if(S.tgt) S.tgt.visible = false; if(S.pred) S.pred.visible = false; document.getElementById('tgtArrow').style.display = 'none'; S.target.material.opacity = 0; }
 // Motorgeräusch (Elektromotor-Summen, nur bei Gas)
 let eng = null; function engine(){ const AC = C.sfx.audio(); if(!eng){ const o = AC.createOscillator(), o2 = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0;
   o.connect(f); o2.connect(f); f.connect(g); g.connect(AC.destination); o.start(); o2.start(); eng = { o, o2, g }; }
