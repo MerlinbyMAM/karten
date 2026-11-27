@@ -6,7 +6,7 @@ import { startFamily } from '../core3d.js?v=2';
 const A = await (await fetch('assets.json?v=1')).json();
 const IW = 1152;
 let T, S = {}, C;
-const HS = .5, HIT = .4, NEAR = .85;   // Häuser halb so groß, Trefferzone am Kamin
+const HS = .5, HIT = 1.1, NEAR = 2.2;   // Häuser halb so groß, Trefferzone am Kamin
 // Höhe, auf der ein Geschenk aufkommt: Kamin, Dach oder Schneefeld
 function hitHeight(x, y){ let z = .03; for(const h of S.houses || []){ const c = Math.cos(-h.rz), sn = Math.sin(-h.rz), dx = x - h.hx, dy = y - h.hy, lx = dx*c - dy*sn, ly = dx*sn + dy*c;
   if(Math.abs(lx) < .8*HS && Math.abs(ly) < .56*HS) z = Math.max(z, (.9 + Math.max(0, .54 - Math.abs(ly)/HS)/.54*.93)*HS); if(Math.hypot(x - h.x, y - h.y) < .16*HS) z = Math.max(z, 1.75*HS); } return z; }
@@ -270,7 +270,7 @@ function beacon(t){ if(!S.tgt || !S.tgt.visible) return; const p = .5 + .5*Math.
 // Flugbahn des Geschenks vorausberechnen (gleiche Physik wie beim Abwurf)
 function predict(){ const on = S.mode === 'post' && S.phase === 'fly' && S.giftsLeft > 0; S.pred.visible = on; if(!on) return;
   const p = S.pos.clone(); p.z -= .05; const v = fwd().multiplyScalar(S.v*.8), h = 1/60;
-  for(let i = 0; i < 600 && p.z > hitHeight(p.x, p.y); i++){ v.z -= G*.7*h; v.multiplyScalar(Math.pow(.6, h)); p.addScaledVector(v, h); }
+  for(let i = 0; i < 600 && p.z > hitHeight(p.x, p.y); i++){ { const dx = S.house.x - p.x, dy = S.house.y - p.y, dd = Math.hypot(dx, dy); if(dd < NEAR*1.6 && dd > .01){ const f = Math.min(3, 1.6/dd)*h; v.x += dx/dd*f*2.2; v.y += dy/dd*f*2.2; } } v.z -= G*.7*h; v.multiplyScalar(Math.pow(.6, h)); p.addScaledVector(v, h); }
   S.pred.position.set(p.x, p.y, hitHeight(p.x, p.y) + .01); const d = Math.hypot(p.x - S.house.x, p.y - S.house.y);
   const col = d < HIT ? 0x5cff7a : d < NEAR ? 0xffd166 : 0xffffff; S.pred.material.color.setHex(col); S.predDot.material.color.setHex(col); S.pred.scale.setScalar(d < HIT ? 1.4 : 1);
   S.predIn = d < HIT; document.getElementById('gift').classList.toggle('jetzt', d < HIT); }
@@ -284,9 +284,10 @@ function arrow(){ const el = document.getElementById('tgtArrow'); if(!(S.mode ==
 function dropGift(){ if(S.mode !== 'post' || S.phase !== 'fly' || S.giftsLeft <= 0) return; S.giftsLeft--; hud();
   const mr = new T.MeshStandardMaterial({ color: 0xc81e2c }), mg = new T.MeshStandardMaterial({ color: 0xd4a83a, emissive: 0x332200 }); const m = new T.Mesh(new T.BoxGeometry(.07, .07, .07), [mr, mr, mr, mr, mg, mg]);
   m.position.copy(S.pos); m.position.z -= .05; C.root.add(m); S.gifts.push({ m, v: fwd().multiplyScalar(S.v*.8) }); C.sfx.tone(520, .12, 'triangle', .1, 0, 300); }
-function gifts(dt){ S.gifts = S.gifts.filter(g => { g.v.z -= G*.7*dt; g.v.multiplyScalar(Math.pow(.6, dt)); g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += dt*4; g.m.rotation.y += dt*3;
+function gifts(dt){ S.gifts = S.gifts.filter(g => { { const dx = S.house.x - g.m.position.x, dy = S.house.y - g.m.position.y, dd = Math.hypot(dx, dy); if(dd < NEAR*1.6 && dd > .01){ const f = Math.min(3, 1.6/dd)*dt; g.v.x += dx/dd*f*2.2; g.v.y += dy/dd*f*2.2; } }
+  g.v.z -= G*.7*dt; g.v.multiplyScalar(Math.pow(.6, dt)); g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += dt*4; g.m.rotation.y += dt*3;
   if(g.m.position.z <= hitHeight(g.m.position.x, g.m.position.y)){ const d = Math.hypot(g.m.position.x - S.house.x, g.m.position.y - S.house.y);
-    if(d < HIT){ S.hits++; S.score += 150 - Math.round(d*300); C.sfx.win(); C.toast('Volltreffer im Kamin! 🎁 +' + (150 - Math.round(d*300)), 900); burst(g.m.position, 26); nextHouse(); }
+    if(d < HIT){ S.hits++; S.score += 150 - Math.round(d/HIT*100); C.sfx.win(); C.toast('Volltreffer im Kamin! 🎁 +' + (150 - Math.round(d/HIT*100)), 900); burst(g.m.position, 26); nextHouse(); }
     else if(d < NEAR){ S.score += 40; C.sfx.catch(); C.toast('Knapp daneben +40', 700); burst(g.m.position, 8); }
     else { C.sfx.noise(.25, .1, 2000); C.toast('Daneben – im Schnee gelandet', 700); burst(g.m.position, 6, 0xffffff); }
     hud(); C.root.remove(g.m); return false; } return true; }); }
