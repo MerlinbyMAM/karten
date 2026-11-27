@@ -3,7 +3,7 @@
 // Raum-Modus (Android/WebXR): Karte auf dem Tisch antippen, dann frei im Raum fliegen.
 // Ohne Kamera: Ansicht aus Pilotensicht am Rand des Flugfelds.
 import { startFamily } from '../core3d.js?v=2';
-const A = await (await fetch('assets.json?v=1')).json();
+const A = await (await fetch('assets.json?v=2')).json();
 const IW = 1152;
 let T, S = {}, C;
 const ZONES = [1.1, 2.3, 3.5, 4.7, 5.9], HIT = ZONES[1], NEAR = ZONES[4];   // riesige Zielscheibe: Mitte 150, dann 100/70/45/25 Punkte   // Häuser halb so groß, Trefferzone am Kamin
@@ -68,9 +68,9 @@ const game = {
     const at = (o, x, y, z = 0) => { const p = px(x, y); o.position.set(p.x, p.y, z); return o; };
     // gedruckter Segler + Fahne (zum Abheben) und Flicken darunter
     const b = (k) => { const [x0, y0, x1, y1] = A[k]; return { w: (x1-x0)/IW, h: (y1-y0)/IW, cx: (x0+x1)/2, cy: (y0+y1)/2 }; };
-    const pl = b('platz'); S.platz = at(ctx.sprite('platz.png', pl.w, pl.h), pl.cx, pl.cy, .0005); S.platz.visible = false; root.add(S.platz);
-    const sg = b('segler'); S.print = at(ctx.sprite('segler.png', sg.w, sg.h), sg.cx, sg.cy, .002); S.print.visible = false; root.add(S.print);
-    const fa = b('fahne'); S.fahneTex = ctx.tex('fahne.png'); S.fahneSize = [fa.w, fa.h];
+    const pl = b('platz'); S.platz = at(ctx.sprite('platz.png?v=2', pl.w, pl.h), pl.cx, pl.cy, .0005); S.platz.visible = false; root.add(S.platz);
+    const sg = b('segler'); S.print = at(ctx.sprite('segler.png?v=2', sg.w, sg.h), sg.cx, sg.cy, .002); S.print.visible = false; root.add(S.print);
+    const fa = b('fahne'); S.fahneTex = ctx.tex('fahne.png?v=2'); S.fahneSize = [fa.w, fa.h];
     S.printPos = px(sg.cx + 120, sg.cy - 20);   // Rumpfmitte
     // 3D-Segler (eigenes Modell: weiß, rote Randbögen, Krone am Seitenleitwerk)
     S.plane = buildGlider(); S.plane.visible = false; root.add(S.plane);
@@ -311,7 +311,7 @@ async function xrStart(ctx){ await ctx.custom(async (c) => { const THREE = c.THR
   session.addEventListener('end', () => location.reload());
   return { renderer, scene, camera, input: document.body }; }); }
 const cfg = { id: 'papa', title: 'König der Lüfte', sub: 'Frohe Weihnachten, Papa! Dein Segler wartet auf der Karte – Knüppel in die Hand und ab in die Luft.', emoji: '👑✈️🎄',
-  accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', sky: '#14254a', ovA: 'rgba(25,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 2, karte: 'karte.jpg?v=2', lay: true, freeAnchor: true, snow: true,
+  accent: '#f3d08b', button: '#a3263a', bg: '#0b1530', sky: '#14254a', ovA: 'rgba(25,45,95,.93)', ovB: 'rgba(6,10,24,.97)', v: 3, karte: 'karte.jpg?v=3', lay: true, freeAnchor: true, snow: true,
   onARClick(){ try{ if(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); }catch(e){} },
   modes: [ { id: 'rund', icon: '✨', name: 'Rundflug', desc: 'Durch 10 goldene Kranz-Ringe – Rollen, Loopings und Turns erlaubt!' },
            { id: 'post', icon: '🎁', name: 'Christkind-Luftpost', desc: 'Geschenke auf die riesige Zielscheibe im Schnee werfen – die Mitte zählt am meisten.' },
