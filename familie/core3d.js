@@ -12,6 +12,20 @@
 const $ = id => document.getElementById(id);
 if(new URLSearchParams(location.search).has('raf')) window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);   // nur zum Testen im versteckten Fenster
 
+// iPhone/iPad: Doppeltipp- und Zwei-Finger-Zoom im Spiel verhindern (Safari ignoriert user-scalable=no)
+(function noZoom(){
+  let last = 0;
+  const inUI = el => el && el.closest && el.closest('.btn,.mode,.mbtn,#topBtns button,a,input,select,textarea');
+  document.addEventListener('touchend', e => { const now = Date.now(); if(now - last < 380 && !inUI(e.target)) e.preventDefault(); last = now; }, { passive: false });
+  document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  for(const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => { if(e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  // falls doch gezoomt wurde: Zoom sofort zurücksetzen
+  const meta = document.querySelector('meta[name=viewport]');
+  const reset = () => { if(!meta) return; const c = 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover'; meta.setAttribute('content', c + ',minimum-scale=1'); setTimeout(() => meta.setAttribute('content', c), 60); };
+  if(window.visualViewport) visualViewport.addEventListener('resize', () => { if(visualViewport.scale > 1.01) reset(); });
+  const st = document.createElement('style'); st.textContent = 'button,.btn,.mode,#tlJoy,#tlCam,.tlBtn,.stk{touch-action:manipulation;-webkit-tap-highlight-color:transparent}#tlJoy,#tlCam,.tlBtn,.stk{touch-action:none}'; document.head.appendChild(st);
+})();
 export function startFamily(cfg){
   const IW = cfg.iw || 1152, IH = cfg.ih || 1728, ASP = IH / IW;
   const px = (x, y) => ({ x: x / IW - .5, y: ASP / 2 - y / IW });
