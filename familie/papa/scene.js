@@ -293,7 +293,7 @@ function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, roo
 function hud(){ const m = S.mode; if(m === 'rund') C.hud(`✨ <b>${S.ringIdx || 0}</b>/10`, `<b>${S.score}</b>`); if(m === 'post') C.hud(`🎁 <b>${S.giftsLeft}</b>`, `<b>${S.score}</b>`); if(m === 'landung') C.hud(`🎯 Versuch <b>${Math.min(3, S.tries + 1)}</b>/3`, `<b>${S.score}</b>`); }
 function finish(){ if(!C.running) return; sticks(false); C.sfx.win(); const b = C.best(S.mode, S.score);
   const txt = { rund: `Alle 10 Ringe in <b>${Math.round(S.t)}</b> s`, post: `<b>${S.hits}</b> Geschenke auf der Zielscheibe`, landung: `Ziellande-Punkte: <b>${S.score}</b> von 300` }[S.mode];
-  C.end('👑✈️', 'König der Lüfte!', `${txt}<br>Punkte: <b>${S.score}</b> · Bestleistung: <b>${b}</b><br><br>40 Jahre Hände am Knüppel – und immer noch der Beste. Frohe Weihnachten, Papa! 🎄`); }
+  C.end('👑✈️', 'König der Lüfte!', `${txt}<br>Punkte: <b>${S.score}</b> · Bestleistung: <b>${b}</b><br><br>Über 50 Jahre Hände am Knüppel – und immer noch der Beste. Frohe Weihnachten, Papa! 🎄`); }
 // Raum-Modus Android (WebXR): Karte antippen, dann im ganzen Raum fliegen
 async function xrStart(ctx){ await ctx.custom(async (c) => { const THREE = c.THREE;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(devicePixelRatio); renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true; renderer.outputColorSpace = THREE.SRGBColorSpace;
