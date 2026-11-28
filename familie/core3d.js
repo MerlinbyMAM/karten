@@ -143,7 +143,8 @@ export function startFamily(cfg){
   function loop(){ const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
     if(cfg.freeAnchor && ctx.ar){ if(ctx.tracked && ctx.anchor){ root.matrix.copy(ctx.anchor.group.matrix); root.visible = true; } else if(cfg.game.pose){ root.visible = cfg.game.pose(root.matrix, ctx); } root.updateMatrixWorld(true); } ctx.step(dt, t); try{ if(ctx.running){ musicTick(t); cfg.game.update(dt, t, ctx); } else if(cfg.game.idle) cfg.game.idle(dt, t, ctx); }catch(e){ console.error(e); } renderer.render(scene, camera); }
   /* ---------- Ohne Kamera: 3D-Ansicht ---------- */
-  async function flat(){
+  let flatOn = false;
+  async function flat(){ if(flatOn) return; flatOn = true;   // Doppeltipp auf „Ohne Kamera“ darf keine zweite 3D-Ansicht anlegen
     $('start').style.display = 'none';
     await base(null, false);
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.outputColorSpace = THREE.SRGBColorSpace;

@@ -2,20 +2,20 @@
 // Kamera-AR: Start auf der Karte; verliert die Kamera die Karte, fliegt er per Lagesensor weiter durch den Raum (Handy + iPad).
 // Raum-Modus (Android/WebXR): Karte auf dem Tisch antippen, dann frei im Raum fliegen.
 // Ohne Kamera: Ansicht aus Pilotensicht am Rand des Flugfelds.
-import { startFamily } from '../core3d.js?v=4';
+import { startFamily } from '../core3d.js?v=5';
 const A = await (await fetch('assets.json?v=3')).json();
 const IW = 1152;
 let T, S = {}, C;
 const ZONES = [1.1, 2.3, 3.5, 4.7, 5.9], HIT = ZONES[1], NEAR = ZONES[4];   // riesige Zielscheibe: Mitte 150, dann 100/70/45/25 Punkte   // Häuser halb so groß, Trefferzone am Kamin
 // Höhe, auf der ein Geschenk aufkommt: Schneefeld
 function hitHeight(x, y){ return .03; }
-const G = 6, ROOM = 32, CEIL = 16;
+const G = 6, GF = 3, ROOM = 32, CEIL = 11, PSC = .6;   // GF = Schwerkraft im Flug, PSC = Modellgröße (Spannweite ≈ 1/3 Kartenbreite – maßstäblich zur Piste)
 // Flugzeugtypen: Ruderwirkung (Rolle/Nicken/Gieren pro s), Schub, Widerstand, Abreißgeschwindigkeit, Höchstgeschwindigkeit, Sinken, Landegrenze
-const PLANES = {
-  segler: { name: 'Motorsegler', icon: '🪂', roll: 2.9, pitch: 2.2, yaw: 1.5, thr: 8, drag: .12, vs: 1.7, vmax: 9, sink: .18, vland: 5.2, vref: 4, vapp: 4.6, banner: true, snd: 'e' },
-  extra:  { name: 'Extra 330', icon: '🔴', roll: 6.2, pitch: 3.3, yaw: 2.6, thr: 14, drag: .16, vs: 2.5, vmax: 11, sink: .28, vland: 6.2, vref: 5.5, vapp: 5.6, banner: false, snd: 'k' },
-  cub:    { name: 'Super Cub', icon: '🟡', roll: 2.3, pitch: 2.0, yaw: 1.7, thr: 7, drag: .2, vs: 1.3, vmax: 7, sink: .3, vland: 4.6, vref: 3.5, vapp: 3.9, banner: true, snd: 'k' },
-  f18:    { name: 'F/A-18 Jet', icon: '✈️', roll: 5.0, pitch: 2.5, yaw: 1.0, thr: 18, drag: .1, vs: 3.4, vmax: 13, sink: .35, vland: 7.4, vref: 8, vapp: 7.6, banner: false, snd: 'j' } };
+const PLANES = {   // Geschwindigkeiten in Kartenbreiten/s; Segler und Cub gutmütig und langsam, Extra und Jet schnell und spitz
+  segler: { name: 'Motorsegler', icon: '🪂', roll: 1.5, pitch: 1.3, yaw: .9, thr: 3, drag: .23, vs: .8, vmax: 3.6, sink: .09, vland: 2.4, vref: 1.6, vapp: 1.9, tk: .55, banner: true, snd: 'e' },
+  extra:  { name: 'Extra 330', icon: '🔴', roll: 5.5, pitch: 3.0, yaw: 2.4, thr: 9, drag: .3, vs: 1.4, vmax: 5.5, sink: .15, vland: 3.4, vref: 3, vapp: 3, tk: .9, banner: false, snd: 'k' },
+  cub:    { name: 'Super Cub', icon: '🟡', roll: 1.4, pitch: 1.3, yaw: 1.1, thr: 2.8, drag: .3, vs: .7, vmax: 3, sink: .12, vland: 2.2, vref: 1.5, vapp: 1.7, tk: .6, banner: true, snd: 'k' },
+  f18:    { name: 'F/A-18 Jet', icon: '✈️', roll: 4.2, pitch: 2.2, yaw: .9, thr: 14, drag: .25, vs: 2, vmax: 7.5, sink: .2, vland: 4.4, vref: 4.2, vapp: 4.2, tk: 1.1, banner: false, snd: 'j' } };
 let PT = 'segler'; try{ const v = localStorage.getItem('mamfam_papa_plane'); if(PLANES[v]) PT = v; }catch(e){}
 let P = PLANES[PT];
 // ---------- Knüppel (DOM) ----------
@@ -27,10 +27,12 @@ const stickCss = `.stk{position:fixed;bottom:calc(18px + env(safe-area-inset-bot
 #gift{position:fixed;left:178px;bottom:calc(60px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;border:2px solid #ffd166;background:#a3263acc;font-size:30px;z-index:7;display:none}
 #xrBtn{display:none}
 #gift.jetzt{background:#2a9d4a;box-shadow:0 0 0 6px #5cff7a88,0 0 24px #5cff7a;transform:scale(1.12)}
+#slowBtn{position:fixed;left:50%;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%);z-index:7;display:none;padding:8px 16px;border-radius:22px;border:1px solid #fff6;background:#0009;color:#fff;font:600 15px system-ui}
+#slowBtn.on{background:#2a9d4a;border-color:#9dffb4;box-shadow:0 0 14px #5cff7a88}
 #tgtArrow{position:fixed;width:56px;height:56px;z-index:6;display:none;pointer-events:none}
 #tgtArrow i{position:absolute;inset:0;font-style:normal;font-size:40px;line-height:56px;text-align:center;color:#ffd166;text-shadow:0 0 8px #000}`;
 document.head.insertAdjacentHTML('beforeend', `<style>${stickCss}</style>`);
-document.body.insertAdjacentHTML('beforeend', `<div class="stk l" id="stL"><b>Höhe · Seite</b><i></i></div><div class="stk r" id="stR"><b>Gas · Quer</b><i></i></div><div id="thrBar"><div></div></div><button id="gift">🎁</button><div id="tgtArrow"><i>➤</i></div>`);
+document.body.insertAdjacentHTML('beforeend', `<div class="stk l" id="stL"><b>Höhe · Seite</b><i></i></div><div class="stk r" id="stR"><b>Gas · Quer</b><i></i></div><div id="thrBar"><div></div></div><button id="gift">🎁</button><div id="tgtArrow"><i>➤</i></div><button id="slowBtn">🐢 Zeitlupe</button>`);
 const K = { thr: 0, rud: 0, ele: 0, ail: 0 };
 function stick(el, onMove, center){
   const knob = el.querySelector('i'); let id = null, r = 0, cx = 0, cy = 0;
@@ -62,8 +64,9 @@ function applyMode(m){ MODE = m; try{ localStorage.setItem('mamfam_papa_mode', m
   for(const sd of ['L', 'R']) if(setters[sd]) setters[sd](0, MODES[m][sd][1] === 'thr' ? thrY : 0);
   document.querySelectorAll('.mbtn').forEach(b => b.classList.toggle('on', +b.dataset.m === m)); }
 const modeText = () => { const L = MODES[MODE].L.map(a => NAMES[a]), R = MODES[MODE].R.map(a => NAMES[a]); return `Mode ${MODE} – links: ${L[1]} und ${L[0]}, rechts: ${R[1]} und ${R[0]}.`; };
-function sticks(on){ for(const id of ['stL', 'stR', 'thrBar']) document.getElementById(id).style.display = on ? 'block' : 'none'; if(!on) document.getElementById('tgtArrow').style.display = 'none'; document.getElementById('gift').style.display = on && S.mode === 'post' ? 'block' : 'none'; }
+function sticks(on){ for(const id of ['stL', 'stR', 'thrBar', 'slowBtn']) document.getElementById(id).style.display = on ? 'block' : 'none'; if(!on) document.getElementById('tgtArrow').style.display = 'none'; document.getElementById('gift').style.display = on && S.mode === 'post' ? 'block' : 'none'; }
 document.getElementById('gift').addEventListener('pointerdown', e => { e.stopPropagation(); dropGift(); });
+document.getElementById('slowBtn').addEventListener('pointerdown', e => { e.stopPropagation(); S.slow = !S.slow; e.currentTarget.classList.toggle('on', S.slow); e.currentTarget.textContent = S.slow ? '🐢 Zeitlupe AN' : '🐢 Zeitlupe'; C.toast(S.slow ? 'Zeitlupe: alles 80 % langsamer – in Ruhe sortieren' : 'Normale Geschwindigkeit', 1300); });
 // ---------- Lagesensor (Raumflug, wenn die Karte aus dem Bild ist) ----------
 const ori = { q: null };
 function onOri(e){ if(e.alpha == null) return; const E = new T.Euler(), q = new T.Quaternion(), d = Math.PI/180;
@@ -84,7 +87,7 @@ const game = {
     // 3D-Segler (eigenes Modell: weiß, rote Randbögen, Krone am Seitenleitwerk)
     S.plane = buildPlane(PT); S.plane.visible = false; root.add(S.plane);
     // Schleppbanner (verformbar)
-    const bg = new T.PlaneGeometry(fa.w*1.5, fa.h*1.5, 16, 1); S.banner = new T.Mesh(bg, new T.MeshBasicMaterial({ map: S.fahneTex, transparent: true, side: T.FrontSide, depthWrite: false }));
+    const bg = new T.PlaneGeometry(fa.w*PSC, fa.h*PSC, 16, 1); S.banner = new T.Mesh(bg, new T.MeshBasicMaterial({ map: S.fahneTex, transparent: true, side: T.FrontSide, depthWrite: false }));
     const back = S.fahneTex.clone(); back.wrapS = T.RepeatWrapping; back.repeat.x = -1; back.offset.x = 1; back.needsUpdate = true;
     S.banner.add(new T.Mesh(bg, new T.MeshBasicMaterial({ map: back, transparent: true, side: T.BackSide, depthWrite: false })));
     S.banner.frustumCulled = false; S.banner.children[0].frustumCulled = false; S.banner.visible = false; root.add(S.banner); S.trail = [];
@@ -116,11 +119,11 @@ const game = {
     const rc = document.createElement('canvas'); rc.width = 128; rc.height = 1024; const rx = rc.getContext('2d'); rx.fillStyle = '#e9eef6'; rx.fillRect(0, 0, 128, 1024);
     rx.fillStyle = '#b9c4d6'; rx.fillRect(0, 0, 8, 1024); rx.fillRect(120, 0, 8, 1024); rx.fillStyle = '#c8202a'; for(let y = 30; y < 1000; y += 70) rx.fillRect(60, y, 8, 36);
     for(const y0 of [6, 990]) for(let x = 14; x < 114; x += 14) rx.fillRect(x, y0, 8, 28);
-    const RL = 6, RW = .55; S.runway = new T.Mesh(new T.PlaneGeometry(RW, RL), new T.MeshBasicMaterial({ map: new T.CanvasTexture(rc), transparent: true, opacity: .9, depthWrite: false }));
+    const RL = 8, RW = .9; S.RL = RL; S.runway = new T.Mesh(new T.PlaneGeometry(RW, RL), new T.MeshBasicMaterial({ map: new T.CanvasTexture(rc), transparent: true, opacity: .9, depthWrite: false }));
     S.runway.rotation.z = Math.PI/2; S.runway.position.set(S.kranz.x, S.kranz.y, .002); root.add(S.runway);
     S.rwLights = []; for(let i = 0; i <= 12; i++) for(const side of [1, -1]){ const l = S.glow(i === 0 || i === 12 ? 0x60ff80 : 0xffd27a, .09); l.position.set(S.kranz.x - RL/2 + i*RL/12, S.kranz.y + side*(RW/2 + .03), .02); l.userData.i = i; S.rwLights.push(l); }
     // Große Landepiste für die Ziellandung, weit draußen quer vor dem Piloten (wie am Modellflugplatz)
-    S.bigRW = { x: 0, y: 4.2, L: 28, W: 3, Z: 1.6 }; /* maßstäblich: Piste ~90 m × 10 m, Pilot ~20 m neben der Mittellinie */ S.bigRWg = new T.Group(); S.bigRWg.visible = false; root.add(S.bigRWg);
+    S.bigRW = { x: 0, y: 4.2, L: 24, W: 2.2, Z: 1.2 }; /* maßstäblich: Piste ~90 m × 10 m, Pilot ~20 m neben der Mittellinie */ S.bigRWg = new T.Group(); S.bigRWg.visible = false; root.add(S.bigRWg);
     { const R = S.bigRW, c2 = document.createElement('canvas'); c2.width = 2048; c2.height = 256; const x2 = c2.getContext('2d');
       x2.fillStyle = '#4c5866'; x2.fillRect(0, 0, 2048, 256); x2.fillStyle = '#eef2f8'; x2.fillRect(0, 10, 2048, 8); x2.fillRect(0, 238, 2048, 8);
       for(let i = 40; i < 2008; i += 90) x2.fillRect(i, 122, 48, 12);
@@ -155,15 +158,17 @@ const game = {
     sticks(true); hud();
   },
   update(dt, t, ctx){
+    const rdt = dt; if(S.slow) dt *= .2;   // Zeitlupe: Flugzeug, Ruder, Geschenke, Thermik – alles 80 % langsamer
     S.t += dt;
     if(S.phase === 'lift') liftOff(dt);
     else if(S.phase === 'ground') groundRoll(dt);
     else if(S.phase === 'hold'){ if(Math.abs(K.ail) + Math.abs(K.ele) + Math.abs(K.rud) > .12 || Math.abs(K.thr - S.thr0) > .05){ S.phase = 'fly'; C.hint(''); } }
     else if(S.phase === 'fly') fly(dt);
     else if(S.phase === 'crash'){ S.crashT -= dt; if(S.crashT <= 0){ if(S.mode === 'landung' && S.tries >= 3) return finish(); resetFlight(false); if(S.mode === 'landung') approachStart(); else groundStart(); } }
-    else if(S.phase === 'landed'){ S.v *= Math.pow(.15, dt); S.pos.addScaledVector(fwd(), S.v*dt); S.pos.z = .02; S.landT -= dt; if(S.landT <= 0){ if(S.mode === 'landung' && S.tries < 3){ resetFlight(false); approachStart(); } else if(S.mode === 'landung') finish(); else { S.phase = 'ground'; S.v = 0; S.banner.visible = false; S.rotHint = 0; } } }
+    else if(S.phase === 'landed'){ S.v *= Math.pow(.15, dt); S.pos.addScaledVector(fwd(), S.v*dt); S.pos.z = S.plane.userData.gh1; S.landT -= dt; if(S.landT <= 0){ if(S.mode === 'landung' && S.tries < 3){ resetFlight(false); approachStart(); } else if(S.mode === 'landung') finish(); else { S.phase = 'ground'; S.v = 0; S.banner.visible = false; S.rotHint = 0; } } }
     pose(); banner(dt); thermals(dt, t); rings(dt, t); gifts(dt); beacon(t); fx(dt);
-    if(!ctx.ar) placeCam(dt);
+    if(!ctx.ar) placeCam(rdt);
+    arrow();
     engine();
     if(S.mode === 'rund' && S.ringIdx >= S.rings.length && S.phase !== 'crash') finish();
     if(S.mode === 'post' && S.giftsLeft <= 0 && !S.gifts.length) finish();
@@ -194,7 +199,11 @@ function buildGlider(){
   const rudG = new T.Group(); rudG.position.set(-.3, 0, .005); const rud = new T.Mesh(new T.BoxGeometry(.028, .004, .07), red); rud.position.set(-.014, 0, .035); rudG.add(rud); g.add(rudG); g.userData.rudder = rudG;
   const elG = new T.Group(); elG.position.set(-.278, 0, .078); const el = new T.Mesh(new T.BoxGeometry(.016, .14, .003), white); el.position.x = -.008; elG.add(el); g.add(elG); g.userData.elev = elG;
   const hsTips = [1, -1].map(s => { const m = new T.Mesh(new T.BoxGeometry(.02, .012, .005), red); m.position.set(-.272, .068*s, .078); g.add(m); });
-  g.scale.setScalar(1.5);
+  const dk = new T.MeshStandardMaterial({ color: 0x1a1a1a, roughness: .7 });   // Fahrwerk: Einziehrad unter dem Rumpf, Sporn am Heck
+  const wl = new T.Mesh(new T.CylinderGeometry(.018, .018, .011, 18), dk); wl.position.set(.035, 0, -.04); g.add(wl);
+  const wb = new T.Mesh(new T.BoxGeometry(.03, .016, .012), white); wb.position.set(.035, 0, -.027); g.add(wb);
+  const sk = new T.Mesh(new T.BoxGeometry(.016, .004, .012), dk); sk.position.set(-.3, 0, -.008); g.add(sk);
+  g.scale.setScalar(PSC);
   // Positionslichter (nachts)
   g.userData.lights = [[0xff3040, .03, .45], [0x30ff60, .03, -.45], [0xffffff, -.42, 0]].map(([c, xx, yy]) => { const s = new T.Sprite(new T.SpriteMaterial({ map: C.glowTex, color: c, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); s.position.set(xx/1.5, yy/1.5, .02); s.scale.setScalar(.06); g.add(s); return s; });
   return g;
@@ -211,19 +220,35 @@ function prop(g, x, r, mat){ const p = new T.Group(); p.position.x = x; for(let 
   const disc = new T.Mesh(new T.CircleGeometry(r, 24), new T.MeshBasicMaterial({ color: 0xdddddd, transparent: true, opacity: .12, side: T.DoubleSide, depthWrite: false })); disc.rotation.y = Math.PI/2; p.add(disc); g.add(p); g.userData.prop = p; }
 function controls(g, rx, rz, rh, ex, ez, ew, mat){ const rG = new T.Group(); rG.position.set(rx, 0, rz); const r = new T.Mesh(new T.BoxGeometry(.03, .004, rh), mat); r.position.set(-.015, 0, rh/2); rG.add(r); g.add(rG); g.userData.rudder = rG;
   const eG = new T.Group(); eG.position.set(ex, 0, ez); const e = new T.Mesh(new T.BoxGeometry(.02, ew, .004), mat); e.position.x = -.01; eG.add(e); g.add(eG); g.userData.elev = eG; }
-function buildExtra(){ // Kunstflugmodell im Stil Extra 330: kurzer kräftiger Rumpf, Tiefdecker, großes Seitenruder, Spinner
-  const g = new T.Group(), wh = M(0xf4f4f6, { emissive: 0x404858, emissiveIntensity: .7 }), rd = M(0xd11a2a), bl = M(0x1b3d8f), dk = M(0x222222), gl = M(0x1a2a44, { roughness: .1, metalness: .6 });
-  g.add(lathe([[0, -.2], [.02, -.19], [.032, -.15], [.036, -.08], [.035, 0], [.028, .08], [.016, .15], [.006, .2], [0, .205]], wh));
-  const sp = lathe([[0, 0], [.016, .002], [.012, .02], [0, .035]], rd); sp.position.x = .2; g.add(sp); prop(g, .215, .07, dk);
-  const can = new T.Mesh(new T.SphereGeometry(.022, 16, 10), gl); can.scale.set(2.6, .9, .9); can.position.set(.02, 0, .03); g.add(can);
-  for(const sd of [1, -1]){ const w = wingShape(.095, .055, .22, .02, .008, wh, sd); w.position.set(.04, 0, -.024); g.add(w);
-    const st = wingShape(.03, .02, .2, .02, .009, rd, sd); st.position.set(.0, 0, -.0245); g.add(st);
-    const hs = wingShape(.05, .03, .085, .015, .005, wh, sd); hs.position.set(-.18, 0, .004); g.add(hs);
-    const sp2 = new T.Mesh(new T.SphereGeometry(.014, 10, 8), rd); sp2.scale.set(2, .8, 1); sp2.position.set(.08, .07*sd, -.075); g.add(sp2);
-    const leg = new T.Mesh(new T.BoxGeometry(.012, .006, .05), dk); leg.position.set(.085, .055*sd, -.05); leg.rotation.x = -.5*sd; g.add(leg); }
-  const fin = finShape(.07, .035, .085, .03, .005, wh); fin.position.set(-.215, 0, .01); g.add(fin);
-  const stripe = new T.Mesh(new T.BoxGeometry(.3, .074, .006), bl); stripe.position.set(-.02, 0, .0); stripe.scale.z = .6; g.add(stripe);
-  controls(g, -.215, .012, .085, -.19, .006, .17, rd); g.scale.setScalar(1.5); lights(g, .15, .23); return g; }
+function buildExtra(){ // Extra 330: runde Motorhaube, schlanker Rumpf, gerader Trapezflügel (Mitteldecker) mit rotem Sonnenstrahlen-Design, Blasenhaube, hohes Seitenleitwerk, Radverkleidungen, Spornrad, Dreiblatt-Prop
+  const g = new T.Group(), rd = M(0xd0182a, { emissive: 0x3a0006, emissiveIntensity: .5 }), dk = M(0x1c1c1c), gl = M(0x4a6f9c, { roughness: .05, metalness: .4, emissive: 0x1a3050, emissiveIntensity: .6 });
+  const paint = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#f6f6f8'; x.fillRect(0, 0, w, h); x.fillStyle = '#d0182a'; fn(x, w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; };
+  const skin = map => new T.MeshStandardMaterial({ map, roughness: .4, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .25 });
+  // Rumpf als Rotationskörper mit gleichmäßiger Teilung (für die Bemalung): rote Haube vorn, rote Strahlen nach hinten
+  const N = 32, prof = []; for(let i = 0; i <= N; i++){ const t = i/N, y = -.24 + t*.39; let r = .007 + .03*Math.min(1, Math.pow(t/.78, .8)); if(t > .86){ const k = (t - .86)/.14; r = .037*Math.sqrt(Math.max(0, 1 - k*k)); } prof.push([r, y]); }
+  const fusTex = paint(512, 512, (x, w, h) => { x.fillRect(0, 0, w, h*.15);
+    for(const u0 of [.25, .75]) for(const [du, v1, wd] of [[0, .3, .1], [-.15, .55, .035], [.15, .55, .035]]){ x.beginPath(); x.moveTo((u0 + du - wd)*w, h*.15); x.lineTo((u0 + du*1.4)*w, (1 - v1)*h); x.lineTo((u0 + du + wd)*w, h*.15); x.closePath(); x.fill(); } });
+  const fus = lathe(prof, skin(fusTex), 32); fus.scale.set(.86, 1, 1); g.add(fus);
+  const spin = lathe([[0, 0], [.018, .002], [.014, .022], [0, .042]], M(0xf6f6f8)); spin.position.x = .15; g.add(spin);
+  { const p = new T.Group(); p.position.x = .16; for(let i = 0; i < 3; i++){ const b = new T.Mesh(new T.BoxGeometry(.004, .07, .013), dk); b.position.y = .035; const a = new T.Group(); a.rotation.x = i*Math.PI*2/3; a.add(b); p.add(a); }
+    const disc = new T.Mesh(new T.CircleGeometry(.072, 24), new T.MeshBasicMaterial({ color: 0xdddddd, transparent: true, opacity: .12, side: T.DoubleSide, depthWrite: false })); disc.rotation.y = Math.PI/2; p.add(disc); g.add(p); g.userData.prop = p; }
+  const can = new T.Mesh(new T.SphereGeometry(.022, 18, 12), gl); can.scale.set(3.1, .85, .95); can.position.set(-.005, 0, .03); g.add(can);
+  // Flügel: gerade Vorderkante, Trapez nach hinten, oben + unten Sonnenstrahlen
+  const wTex = paint(256, 256, (x, w, h) => { for(let i = 0; i < 4; i++){ const a0 = i*.25, a1 = a0 + .12; x.beginPath(); x.moveTo(w*.62, h); x.lineTo(w*(1 - a0), 0); x.lineTo(w*(1 - a1), 0); x.closePath(); x.fill(); } x.fillRect(0, 0, w, h*.06); });
+  for(const sd of [1, -1]){ const sh = new T.Shape(); sh.moveTo(.055, 0); sh.lineTo(.045, .205*sd); sh.lineTo(-.012, .205*sd); sh.lineTo(-.05, 0); sh.closePath();
+    const w = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: .008, bevelEnabled: false }), M(0xf6f6f8, { emissive: 0x404858, emissiveIntensity: .5 })); w.position.set(.045, 0, -.012); g.add(w);
+    for(const zz of [.0085, -.0005]){ const dg = new T.ShapeGeometry(sh), uv = dg.attributes.uv, ps = dg.attributes.position; for(let i = 0; i < ps.count; i++) uv.setXY(i, (ps.getX(i) + .05)/.105, Math.abs(ps.getY(i))/.205);
+      const dm = new T.Mesh(dg, new T.MeshStandardMaterial({ map: wTex, roughness: .4, side: T.DoubleSide, emissive: 0xffffff, emissiveMap: wTex, emissiveIntensity: .25 })); dm.position.set(.045, 0, -.012 + zz); g.add(dm); }
+    const hs = wingShape(.06, .036, .088, .02, .005, rd, sd); hs.position.set(-.2, 0, -.002); g.add(hs);
+    // Hauptfahrwerk: Federbein schräg nach außen, rote Radverkleidung, Rad
+    const leg = new T.Mesh(new T.BoxGeometry(.012, .005, .066), dk); leg.position.set(.075, .043*sd, -.05); leg.rotation.x = .78*sd; g.add(leg);
+    const pant = new T.Mesh(new T.SphereGeometry(.012, 14, 10), rd); pant.scale.set(2.4, .65, .95); pant.position.set(.072, .068*sd, -.075); g.add(pant);
+    const wl = new T.Mesh(new T.CylinderGeometry(.011, .011, .007, 14), dk); wl.position.set(.072, .068*sd, -.08); g.add(wl); }
+  const finS = new T.Shape(); finS.moveTo(0, 0); finS.lineTo(.075, 0); finS.lineTo(.052, .07); finS.quadraticCurveTo(.045, .1, .02, .1); finS.lineTo(0, .1); finS.closePath();
+  const fg = new T.ExtrudeGeometry(finS, { depth: .005, bevelEnabled: false }); fg.rotateX(Math.PI/2); fg.translate(0, .0025, 0); const fin = new T.Mesh(fg, M(0xf6f6f8, { emissive: 0x404858, emissiveIntensity: .5 })); fin.position.set(-.24, 0, .006); g.add(fin);
+  const tw = new T.Mesh(new T.SphereGeometry(.007, 8, 6), dk); tw.position.set(-.215, 0, -.02); g.add(tw);
+  const twl = new T.Mesh(new T.BoxGeometry(.004, .003, .014), dk); twl.position.set(-.212, 0, -.011); g.add(twl);
+  controls(g, -.24, .006, .1, -.2, -.002, .17, rd); g.scale.setScalar(PSC); lights(g, .205, .26); return g; }
 function buildCub(){ // Piper Super Cub: gelber Schulterdecker mit Streben, großen Rädern und Spornrad
   const g = new T.Group(), ye = M(0xffcf1f, { emissive: 0x5a4200, emissiveIntensity: .6 }), bk = M(0x161616), gl = M(0x24344e, { roughness: .1, metalness: .5 });
   g.add(lathe([[0, -.19], [.012, -.18], [.024, -.12], [.034, -.04], [.036, .04], [.032, .11], [.024, .15], [.016, .16], [0, .162]], ye));
@@ -238,7 +263,7 @@ function buildCub(){ // Piper Super Cub: gelber Schulterdecker mit Streben, gro�
   const stripe = new T.Mesh(new T.BoxGeometry(.3, .073, .006), bk); stripe.position.set(-.01, 0, .0); g.add(stripe);
   const tw = new T.Mesh(new T.SphereGeometry(.008, 8, 6), bk); tw.position.set(-.18, 0, -.02); g.add(tw);
   const fin = finShape(.05, .03, .065, .015, .005, ye); fin.position.set(-.19, 0, .008); g.add(fin);
-  controls(g, -.19, .01, .065, -.165, .002, .16, ye); g.scale.setScalar(1.5); lights(g, .2, .2); return g; }
+  controls(g, -.19, .01, .065, -.165, .002, .16, ye); g.scale.setScalar(PSC); lights(g, .2, .2); return g; }
 function buildF18(){ // F/A-18: grauer Jet, gepfeilte Flügel, zwei schräge Seitenleitwerke, zwei Düsen mit Nachbrenner
   const g = new T.Group(), gr = M(0x8a96a6, { emissive: 0x2a3240, emissiveIntensity: .6, metalness: .3 }), dg = M(0x5a6472), gl = M(0xc8a24a, { roughness: .1, metalness: .8 });
   g.add(lathe([[0, -.25], [.03, -.24], [.034, -.12], [.03, 0], [.024, .12], [.014, .22], [.004, .28], [0, .29]], gr));
@@ -250,32 +275,39 @@ function buildF18(){ // F/A-18: grauer Jet, gepfeilte Flügel, zwei schräge Sei
     const noz = new T.Mesh(new T.CylinderGeometry(.016, .018, .04, 14), dg); noz.rotation.z = Math.PI/2; noz.position.set(-.255, .016*sd, -.002); g.add(noz);
     const ab = new T.Sprite(new T.SpriteMaterial({ map: C.glowTex, color: 0xff9a40, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); ab.position.set(-.29, .016*sd, -.002); ab.scale.setScalar(.05); g.add(ab); (g.userData.ab = g.userData.ab || []).push(ab);
     const intake = new T.Mesh(new T.BoxGeometry(.06, .02, .024), dg); intake.position.set(.03, .032*sd, -.014); g.add(intake); }
+  for(const [x, y, len] of [[.17, 0, .04], [-.07, .045, .036], [-.07, -.045, .036]]){ const leg = new T.Mesh(new T.CylinderGeometry(.003, .003, len), dg); leg.rotation.x = Math.PI/2; leg.position.set(x, y, -.02 - len/2); g.add(leg);
+    const w = new T.Mesh(new T.CylinderGeometry(.011, .011, .008, 14), M(0x161616)); w.position.set(x, y, -.02 - len); g.add(w); }
   const rG = new T.Group(); rG.position.set(-.26, 0, .01); g.add(rG); g.userData.rudder = rG;
   const eG = new T.Group(); eG.position.set(-.24, 0, -.006); g.add(eG); g.userData.elev = eG;
-  g.scale.setScalar(1.5); lights(g, .2, .3); return g; }
-function buildPlane(t){ return t === 'extra' ? buildExtra() : t === 'cub' ? buildCub() : t === 'f18' ? buildF18() : buildGlider(); }
+  g.scale.setScalar(PSC); lights(g, .2, .3); return g; }
+function buildPlane(t){ const g = t === 'extra' ? buildExtra() : t === 'cub' ? buildCub() : t === 'f18' ? buildF18() : buildGlider(); gearUp(g); return g; }
+// Fahrwerk: tiefsten Punkt (ohne Propeller/Lichter) je Nicklage messen; Standlage = Lage mit kleinster Höhe (Haupt- und Spornrad berühren beide den Boden)
+function gearUp(g){ const h = p => { g.rotation.set(0, -p, 0); g.updateMatrixWorld(true); const b = new T.Box3();
+    g.traverse(o => { if(!o.isMesh) return; let q = o; while(q && q !== g){ if(q === g.userData.prop) return; q = q.parent; } b.expandByObject(o); }); return -b.min.z; };
+  let gp = 0, best = h(0); for(let p = .01; p <= .4; p += .01){ const v = h(p); if(v < best - 1e-6){ best = v; gp = p; } }
+  const bb = new T.Box3(); g.rotation.set(0, 0, 0); g.updateMatrixWorld(true); g.traverse(o => { if(o.isMesh) bb.expandByObject(o); }); g.userData.span = bb.max.y - bb.min.y; g.userData.gp = gp; g.userData.gh1 = best + .002; g.userData.gh0 = h(0) + .002; g.rotation.set(0, 0, 0); g.updateMatrixWorld(true); }
 function setPlane(t){ PT = t; P = PLANES[t]; try{ localStorage.setItem('mamfam_papa_plane', t); }catch(e){}
   if(S.plane){ const vis = S.plane.visible; S.plane.parent && S.plane.parent.remove(S.plane); S.plane = buildPlane(t); S.plane.visible = vis; C.root.add(S.plane); } }
 function resetFlight(first){ S.pos = new T.Vector3(S.printPos.x, S.printPos.y, .01); S.yaw = 0.12; S.pitch = .1; S.roll = 0; S.v = 0; S.landed = 0; setQ();
   S.print.visible = true; S.print.material.opacity = 1; S.platz.visible = false; S.plane.visible = false; S.banner.visible = false; S.trail = []; if(first){ S.print.visible = false; } }
 function approachStart(){ // Queranflug weit draußen, dann selbst in den Endanflug auf die große Piste eindrehen
   const end = Math.random() < .5 ? 1 : -1, side = Math.random() < .5 ? 1 : -1, R = S.bigRW;
-  S.pos.set(R.x + end*(R.L/2 + 6), R.y + side*10, 4.5); S.yaw = side > 0 ? -Math.PI/2 : Math.PI/2; S.pitch = -.06; S.roll = 0; S.v = P.vapp; setQ();
+  S.pos.set(R.x + end*(R.L/2 + 9), R.y + side*7, 2.6); S.yaw = side > 0 ? -Math.PI/2 : Math.PI/2; S.pitch = -.06; S.roll = 0; S.v = P.vapp; setQ();
   K.thr = .35; thrY = .3; setThrKnob(); S.thr0 = K.thr; S.phase = 'hold';
   S.print.visible = false; S.platz.visible = true; S.plane.visible = true; S.banner.visible = P.banner; S.trail = []; S.target.material.opacity = .8;
   C.hint('Das Flugzeug wartet im Queranflug – sobald du einen Knüppel bewegst, geht es los. In Ruhe auf die Achse der großen Piste eindrehen, dann Endanflug – mit Gas die Höhe halten, über dem goldenen Aufsetzpunkt Gas raus und aufsetzen.', 6000); }
 window.__papaS = S;   // nur zur Fehlersuche im Browser
 function groundStart(){ // Flugzeug steht am Anfang der Kartenpiste, Gas zu – starten tut der Pilot selbst
-  const k = S.kranz; S.rotHint = 0; S.pos.set(k.x - 2.5, k.y, .02); S.yaw = 0; S.pitch = 0; S.roll = 0; S.v = 0; setQ(); S.phase = 'ground';
+  const k = S.kranz; S.rotHint = 0; S.pos.set(k.x - S.RL/2 + .5, k.y, S.plane.userData.gh1); S.yaw = 0; S.pitch = S.plane.userData.gp; S.roll = 0; S.v = 0; setQ(); S.phase = 'ground';
   K.thr = 0; thrY = 1; setThrKnob();
   S.print.visible = false; S.platz.visible = true; S.plane.visible = true; S.banner.visible = false; S.trail = [];
   C.hint('Dein Flugzeug steht startbereit auf der Piste. Gas langsam hochschieben, mit dem Seitenruder geradeaus rollen und bei genug Fahrt Höhe ziehen – dann hebt es ab.', 7000); }
 function groundRoll(dt){ // Rollen am Boden: Gas, Rollreibung, Seitenruder lenkt; Abheben erst mit Fahrt UND gezogenem Höhenruder
-  S.v += (K.thr*P.thr*.45 - P.drag*S.v*S.v*1.5 - (S.v > 0 ? 1 : 0))*dt;   // am Boden sanfter beschleunigen (Rollwiderstand) S.v = Math.max(0, Math.min(P.vmax, S.v));
-  S.yaw -= K.rud*1.3*Math.min(1, S.v/1.2)*dt; S.pitch = 0; S.roll = 0; setQ();
-  S.pos.addScaledVector(fwd(), S.v*dt); S.pos.z = .02;
-  const rr = Math.hypot(S.pos.x, S.pos.y); if(rr > ROOM - 1){ S.pos.multiplyScalar((ROOM - 1)/rr); S.pos.z = .02; S.v = Math.min(S.v, .6); if(!S.edgeHint){ S.edgeHint = 1; C.toast('Ende der Wiese – Gas raus, mit Seitenruder umdrehen', 1600); } } else S.edgeHint = 0;
-  if(S.v > P.vs*1.25 && K.ele > .2){ S.phase = 'fly'; S.pitch = .1 + K.ele*.1; S.pos.z = .05; setQ(); S.banner.visible = P.banner; S.trail = []; C.sfx.noise(.4, .1, 900); }
+  S.v += (K.thr*P.thr*.35 - P.drag*S.v*S.v*1.5 - (S.v > 0 ? P.thr*.05 : 0))*dt;   // am Boden sanfter beschleunigen (Rollwiderstand) S.v = Math.max(0, Math.min(P.vmax, S.v));
+  S.yaw -= K.rud*1.3*Math.min(1, S.v/.5)*dt; const tl = Math.max(0, Math.min(1, 1 - S.v/(P.vs*1.15))); S.pitch = S.plane.userData.gp*tl; S.roll = 0; setQ();   // Spornradler: Schwanz hebt sich mit der Fahrt
+  S.pos.addScaledVector(new T.Vector3(Math.cos(S.yaw), Math.sin(S.yaw), 0), S.v*dt); const ud = S.plane.userData; S.pos.z = ud.gh0 + (ud.gh1 - ud.gh0)*tl;
+  const rr = Math.hypot(S.pos.x, S.pos.y); if(rr > ROOM - 1){ S.pos.multiplyScalar((ROOM - 1)/rr); S.v = Math.min(S.v, .3); if(!S.edgeHint){ S.edgeHint = 1; C.toast('Ende der Wiese – Gas raus, mit Seitenruder umdrehen', 1600); } } else S.edgeHint = 0;
+  if(S.v > P.vs*1.25 && K.ele > .2){ S.phase = 'fly'; S.pitch = .1 + K.ele*.1; S.pos.z = S.plane.userData.gh0 + .03; setQ(); S.banner.visible = P.banner; S.trail = []; C.sfx.noise(.4, .1, 900); }
   else if(S.v > P.vs*1.25 && !S.rotHint){ S.rotHint = 1; C.toast('Genug Fahrt – jetzt Höhe ziehen!', 1200); } }
 function liftOff(dt){ S.liftT += dt; const a = Math.min(1, S.liftT/1.6), e = a*a*(3 - 2*a);
   S.print.visible = a < .25; S.print.material.opacity = 1 - a*4; S.platz.visible = true; S.plane.visible = a > .12; S.banner.visible = P.banner && a > .2;
@@ -296,23 +328,23 @@ function fly(dt){
   S.Q.multiply(q.setFromAxisAngle(AZ(), -K.rud*P.yaw*sf*dt));
   fromQ(); const u = S.up, f = fwd();
   // Kurvenflug: Schräglage dreht den Segler (nur in Normallage), Rückenflug ohne Effekt
-  if(u.z > .05) S.Q.premultiply(q.setFromAxisAngle(AZ(), -G*Math.sin(S.roll)*u.z/Math.max(2, S.v)*.55*dt));
+  if(u.z > .05) S.Q.premultiply(q.setFromAxisAngle(AZ(), -GF*Math.sin(S.roll)*u.z/Math.max(.8, S.v)*P.tk*dt));
   // Strömungsabriss: Nase fällt
   if(S.v < P.vs){ const ax = new T.Vector3().crossVectors(f, AZ()); if(ax.lengthSq() > 1e-4){ S.Q.premultiply(q.setFromAxisAngle(ax.normalize(), (P.vs - S.v)*1.6*dt)); }
     if(!S.stallWarn){ S.stallWarn = true; C.toast('Strömungsabriss!', 700); } } else S.stallWarn = false;
   // Grenze des Fluggebiets: sanft zurückdrehen
   const r = Math.hypot(S.pos.x, S.pos.y); if(r > ROOM){ const want = Math.atan2(-S.pos.y, -S.pos.x); let d = want - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); S.Q.premultiply(q.setFromAxisAngle(AZ(), d*1.2*dt)); if(!S.farWarn){ S.farWarn = 1; C.toast('Zu weit weg – zurück!', 800); } } else S.farWarn = 0;
   S.Q.normalize(); fromQ(); const F = fwd();
-  S.v += (thr*P.thr - P.drag*S.v*S.v - G*F.z)*dt; S.v = Math.max(0, Math.min(P.vmax, S.v));
-  const vel = F.clone().multiplyScalar(S.v); vel.z -= P.sink + (1 - Math.max(0, S.up.z))*.45 + (S.v < P.vs ? (P.vs - S.v)*.8 : 0); vel.z += lift(S.pos)*Math.max(0, S.up.z);
-  if(S.pos.z > CEIL) vel.z = Math.min(vel.z, -.3);
+  S.v += (thr*P.thr - P.drag*S.v*S.v - GF*F.z)*dt; S.v = Math.max(0, Math.min(P.vmax, S.v));
+  const vel = F.clone().multiplyScalar(S.v); vel.z -= P.sink + (1 - Math.max(0, S.up.z))*.25 + (S.v < P.vs ? (P.vs - S.v)*.8 : 0); vel.z += lift(S.pos)*Math.max(0, S.up.z);
+  if(S.pos.z > CEIL) vel.z = Math.min(vel.z, -.2);
   S.pos.addScaledVector(vel, dt);
   // Boden
-  if(S.pos.z <= .02){ const vz = vel.z, onCard = Math.abs(S.pos.x) < .55 && Math.abs(S.pos.y) < .8;
-    if(vz > -1.4 && S.up.z > .85 && S.v < P.vland && F.z > -.35){ landing(onCard); } else crash(); }
+  if(S.pos.z <= S.plane.userData.gh0){ const vz = vel.z, onCard = Math.abs(S.pos.x) < .55 && Math.abs(S.pos.y) < .8;
+    if(vz > -.8 && S.up.z > .85 && S.v < P.vland && F.z > -.35){ landing(onCard); } else crash(); }
 }
 function lift(p){ let l = 0; for(const th of S.therm){ const d = Math.hypot(p.x - th.x, p.y - th.y); if(d < th.r) l += th.s*(1 - d/th.r)*(p.z < 12 ? 1 : .3); } return l; }
-function landing(onCard){ S.phase = 'landed'; S.landT = 2.2; S.pos.z = .02; S.pitch = 0; S.roll = 0; setQ(); C.sfx.noise(.5, .15, 600);
+function landing(onCard){ S.phase = 'landed'; S.landT = 2.2; S.roll = 0; S.yaw = Math.atan2(fwd().y, fwd().x); S.pitch = S.plane.userData.gp; S.pos.z = S.plane.userData.gh1; setQ(); C.sfx.noise(.5, .15, 600);
   if(S.mode === 'landung'){ S.tries++; const R = S.bigRW, d = Math.hypot(S.pos.x - R.x, S.pos.y - R.y), onRW = Math.abs(S.pos.x - R.x) < R.L/2 + .3 && Math.abs(S.pos.y - R.y) < R.W/2 + .35;
     const pts = !onRW ? 0 : d < R.Z ? 100 : Math.max(10, Math.round(100 - (d - R.Z)*8));
     S.score += pts; C.toast(pts >= 100 ? 'Volltreffer im Aufsetzpunkt! +100' : pts > 0 ? 'Gelandet! +' + pts : 'Neben der Piste gelandet', 1400); if(pts >= 100) C.sfx.win(); else C.sfx.catch(); burst(S.pos, pts >= 100 ? 30 : 10); }
@@ -320,36 +352,39 @@ function landing(onCard){ S.phase = 'landed'; S.landT = 2.2; S.pos.z = .02; S.pi
   hud(); }
 function crash(){ S.phase = 'crash'; S.crashT = 1.6; S.v = 0; S.pos.z = .03; C.sfx.noise(.5, .35, 300); C.toast('Bruchlandung! 💥', 900); burst(S.pos, 18, 0xffffff); S.plane.rotation.y += .6;
   if(S.mode === 'landung') S.tries++; hud(); }
+// Leuchtpunkt um das Flugzeug, wenn es weit weg und klein ist (bleibt auf dem Bildschirm etwa gleich groß)
+function mark(){ if(!S.mark){ S.mark = S.glow(0xfff1c4, .3); } const m = S.mark, cam = C.camera; if(!cam || !S.plane.visible || S.phase === 'crash'){ m.visible = false; return; }
+  const d = C.root.worldToLocal(cam.getWorldPosition(new T.Vector3())).distanceTo(S.pos); m.visible = d > 5; m.position.copy(S.pos); m.scale.setScalar(d*.05); m.material.opacity = Math.min(.55, (d - 5)/10); }
 function shadow(){ const sh = S.shadow; sh.visible = S.plane.visible && S.pos.z < 14; if(!sh.visible) return; const h = Math.max(0, S.pos.z);
-  sh.position.x = S.pos.x + h*.15; sh.position.y = S.pos.y + h*.1; sh.rotation.z = S.yaw; sh.scale.set(.95 + h*.08, .9 + h*.08, 1); sh.material.opacity = Math.max(.15, 1 - h/8); }
+  sh.position.x = S.pos.x + h*.15; sh.position.y = S.pos.y + h*.1; sh.rotation.z = S.yaw; const sp = S.plane.userData.span || .36; sh.scale.set(sp*1.05 + h*.05, sp + h*.05, 1); sh.material.opacity = Math.max(.15, 1 - h/6); }
 function rwBlink(){ S.rwLights.forEach(l => { const k = ((S.t || 0)*2.2 - l.userData.i/6) % 1; l.material.opacity = .55 + (k < .12 ? .45 : 0); }); }
-function pose(){ shadow(); rwBlink(); const p = S.plane; p.position.copy(S.pos); p.quaternion.copy(S.Q); if(p.userData.rudder) p.userData.rudder.rotation.z = -K.rud*.6; if(p.userData.elev) p.userData.elev.rotation.y = K.ele*.4; if(S.phase === 'crash') p.rotateX(1.2);
+function pose(){ shadow(); rwBlink(); mark(); const p = S.plane; p.position.copy(S.pos); p.quaternion.copy(S.Q); if(p.userData.rudder) p.userData.rudder.rotation.z = -K.rud*.6; if(p.userData.elev) p.userData.elev.rotation.y = K.ele*.4; if(S.phase === 'crash') p.rotateX(1.2);
   const night = p.userData.lights; const bl = (S.t*1.3) % 1 < .12; night[2].material.opacity = bl ? 1 : .15;
   if(p.userData.prop) p.userData.prop.rotation.x += (S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold' ? 4 + K.thr*60 : 0)*.016;
   if(p.userData.ab) p.userData.ab.forEach(a => { const k = S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold' ? K.thr : 0; a.scale.setScalar(.03 + k*.09*(0.85 + Math.random()*.3)); a.material.opacity = .3 + k*.7; }); }
-function banner(dt){ if(!S.banner.visible) return; S.trail.unshift(S.pos.clone().addScaledVector(fwd(), -.5)); if(S.trail.length > 90) S.trail.pop();
-  const pos = S.banner.geometry.attributes.position, n = 17, L = S.fahneSize[0]*1.5, H = S.fahneSize[1]*1.5;
+function banner(dt){ if(!S.banner.visible) return; S.trail.unshift(S.pos.clone().addScaledVector(fwd(), -.2)); if(S.trail.length > 90) S.trail.pop();
+  const pos = S.banner.geometry.attributes.position, n = 17, L = S.fahneSize[0]*PSC, H = S.fahneSize[1]*PSC;
   // Bannerkante entlang der Spur (Abstand je Spalte), Höhe senkrecht nach unten
   let acc = 0, ti = 0; const pts = [S.trail[0]]; for(let i = 1; i < S.trail.length && pts.length < n; i++){ acc += S.trail[i].distanceTo(S.trail[i - 1]); if(acc >= L/(n - 1)){ pts.push(S.trail[i]); acc = 0; } }
   while(pts.length < n) pts.push(pts[pts.length - 1].clone().addScaledVector(fwd(), -L/(n - 1)));
   for(let i = 0; i < n; i++){ const q = pts[i], fl = Math.sin(S.t*9 - i*.7)*.012*(i/n);
     pos.setXYZ(i, q.x, q.y + fl, q.z); pos.setXYZ(i + n, q.x, q.y + fl, q.z - H); }
   pos.needsUpdate = true; S.banner.geometry.computeBoundingSphere(); }
-function makeThermals(){ S.therm = []; for(let i = 0; i < 3; i++){ const a = i*2.1 + Math.random(), r = 4 + Math.random()*8; const th = { x: Math.cos(a)*r, y: Math.sin(a)*r, r: 1.6, s: 2.6, parts: [] };
+function makeThermals(){ S.therm = []; for(let i = 0; i < 3; i++){ const a = i*2.1 + Math.random(), r = 4 + Math.random()*8; const th = { x: Math.cos(a)*r, y: Math.sin(a)*r, r: 1.6, s: 1.1, parts: [] };
   for(let k = 0; k < 26; k++){ const g = S.glow(0xbfe8ff, .12); g.material.opacity = .5; g.userData = { a: Math.random()*7, z: Math.random()*10, r: Math.random()*1.2 }; th.parts.push(g); } S.therm.push(th); } }
 function thermals(dt){ for(const th of S.therm) for(const g of th.parts){ const u = g.userData; u.z += dt*1.6; u.a += dt*1.5; if(u.z > 12) u.z = 0; g.position.set(th.x + Math.cos(u.a)*u.r, th.y + Math.sin(u.a)*u.r, u.z); g.material.opacity = .45*Math.sin(u.z/12*Math.PI); } }
 function makeRings(){ S.rings = []; S.ringIdx = 0; let a = .6;
-  for(let i = 0; i < 10; i++){ a += .9 + Math.random()*.7; const r = 5 + Math.random()*9, z = 1.5 + Math.random()*5; const m = new T.Mesh(new T.TorusGeometry(.75, .07, 12, 40), new T.MeshStandardMaterial({ color: 0x2f7d4a, emissive: 0xffd166, emissiveIntensity: .25, roughness: .5 }));
-    for(let b = 0; b < 8; b++){ const bow = new T.Mesh(new T.SphereGeometry(.07, 8, 6), new T.MeshStandardMaterial({ color: b % 2 ? 0xd4a83a : 0xc81e2c, emissive: b % 2 ? 0x664400 : 0x440000 })); bow.position.set(Math.cos(b/8*Math.PI*2)*.75, Math.sin(b/8*Math.PI*2)*.75, 0); m.add(bow); }
+  for(let i = 0; i < 10; i++){ a += .9 + Math.random()*.7; const r = 5 + Math.random()*9, z = 1.2 + Math.random()*3.5; const m = new T.Mesh(new T.TorusGeometry(.6, .05, 12, 40), new T.MeshStandardMaterial({ color: 0x2f7d4a, emissive: 0xffd166, emissiveIntensity: .25, roughness: .5 }));
+    for(let b = 0; b < 8; b++){ const bow = new T.Mesh(new T.SphereGeometry(.07, 8, 6), new T.MeshStandardMaterial({ color: b % 2 ? 0xd4a83a : 0xc81e2c, emissive: b % 2 ? 0x664400 : 0x440000 })); bow.position.set(Math.cos(b/8*Math.PI*2)*.6, Math.sin(b/8*Math.PI*2)*.6, 0); m.add(bow); }
     m.position.set(Math.cos(a)*r, Math.sin(a)*r, z); m.rotation.order = 'ZXY'; m.rotation.set(Math.PI/2, 0, a + Math.PI/2); m.visible = i === 0; C.root.add(m); S.rings.push(m); } S.ringT0 = 0; }
 function rings(dt, t){ if(S.mode !== 'rund' || S.ringIdx >= S.rings.length) return; const m = S.rings[S.ringIdx]; m.visible = true; m.scale.setScalar(1 + Math.sin(t*4)*.04);
   // Durchflug: Abstand zur Ringebene klein und innerhalb des Rings
-  const loc = m.worldToLocal(C.root.localToWorld(S.pos.clone())); if(Math.abs(loc.z) < .25 && Math.hypot(loc.x, loc.y) < .72){
+  const loc = m.worldToLocal(C.root.localToWorld(S.pos.clone())); if(Math.abs(loc.z) < .25 && Math.hypot(loc.x, loc.y) < .58){
     S.ringIdx++; S.score += 100; C.sfx.win(); C.toast('Ring ' + S.ringIdx + '/10 ✨', 700); burst(m.position, 24); m.visible = false; hud(); } }
 function nextHouse(){ let h; do { h = S.houses[Math.floor(Math.random()*S.houses.length)]; } while(S.houses.length > 1 && h === S.house); S.house = h;
   S.beacon.visible = false; S.tgt.visible = true; S.tgt.position.set(h.x, h.y, 0); }
 function beacon(t){ if(!S.tgt || !S.tgt.visible) return; S.tgtIn.material.opacity = .25 + .25*Math.sin(t*5);
-  predict(); arrow(); }
+  predict(); }
 // Flugbahn des Geschenks vorausberechnen (gleiche Physik wie beim Abwurf)
 function predict(){ const on = S.mode === 'post' && S.phase === 'fly' && S.giftsLeft > 0; S.pred.visible = on; if(!on) return;
   const p = S.pos.clone(); p.z -= .05; const v = fwd().multiplyScalar(S.v*.8), h = 1/60;
@@ -358,8 +393,9 @@ function predict(){ const on = S.mode === 'post' && S.phase === 'fly' && S.gifts
   const col = d < HIT ? 0x5cff7a : d < NEAR ? 0xffd166 : 0xffffff; S.pred.material.color.setHex(col); S.predDot.material.color.setHex(col); S.pred.scale.setScalar(d < HIT ? 1.4 : 1);
   S.predIn = d < HIT; document.getElementById('gift').classList.toggle('jetzt', d < HIT); }
 // Pfeil am Bildschirmrand zeigt zum Ziel, wenn es nicht im Bild ist
-function arrow(){ const el = document.getElementById('tgtArrow'); if(!(S.mode === 'post' && C.running)){ el.style.display = 'none'; return; }
-  const w = C.root.localToWorld(new T.Vector3(S.house.x, S.house.y, S.house.z)), q = w.clone().project(C.camera); const behind = q.z > 1;
+function arrow(){ const el = document.getElementById('tgtArrow'); const tp = !C.running || !S.plane.visible ? null : S.mode === 'post' && S.house ? new T.Vector3(S.house.x, S.house.y, S.house.z || 0) : S.mode === 'landung' && (S.phase === 'fly' || S.phase === 'hold') ? homeRW() : null;
+  if(!tp){ el.style.display = 'none'; return; }
+  const w = C.root.localToWorld(tp), q = w.clone().project(C.camera); const behind = q.z > 1;
   let x = q.x, y = q.y; if(behind){ x = -x; y = -y; } const off = behind || Math.abs(x) > .85 || Math.abs(y) > .85;
   const dist = Math.round(C.root.localToWorld(S.pos.clone()).distanceTo(w)*10)/10;
   if(!off){ el.style.display = 'none'; return; } const a = Math.atan2(-y, x), r = Math.min(innerWidth, innerHeight)*.38;
@@ -383,12 +419,21 @@ function clearObjs(){ for(const th of S.therm) th.parts.forEach(p => p.parent &&
 // Motorgeräusch (Elektromotor-Summen, nur bei Gas)
 let eng = null; function engine(){ const AC = C.sfx.audio(); if(!eng){ const o = AC.createOscillator(), o2 = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0;
   o.connect(f); o2.connect(f); f.connect(g); g.connect(AC.destination); o.start(); o2.start(); eng = { o, o2, g }; }
-  const on = C.running && (S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold'); const th = on ? K.thr : 0; const k = P.snd === 'j' ? [55, 140, 3, .07] : P.snd === 'k' ? [60, 170, 5, .06] : [90, 260, 8, .05];
+  const on = C.running && (S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold'); const th = on ? K.thr : 0; const k = P.snd === 'j' ? [55, 140, 6, .07] : P.snd === 'k' ? [60, 170, 10, .06] : [90, 260, 16, .05];
   eng.o.frequency.setTargetAtTime(k[0] + th*k[1] + S.v*k[2], AC.currentTime, .1); eng.o2.frequency.setTargetAtTime((k[0] + th*k[1])/2, AC.currentTime, .1); eng.g.gain.setTargetAtTime(th*k[3], AC.currentTime, .15); }
-function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, root = C.root;
-  const eye = root.localToWorld(S.cam.pos.clone()); const want = S.plane && S.plane.visible ? S.pos.clone() : new T.Vector3(0, 0, .3); S.cam.look.lerp(want, 1 - Math.pow(.02, dt));
-  // Pilot bleibt stehen, Kamera zoomt nach Entfernung (wie mit dem Auge verfolgt)
-  cam.position.copy(eye); cam.up.set(0, 1, 0); cam.lookAt(root.localToWorld(S.cam.look.clone())); const d = S.cam.look.distanceTo(S.cam.pos); cam.fov = Math.max(26, Math.min(58, 58 - (d - 2)*1.6)); cam.updateProjectionMatrix(); }
+function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, root = C.root, E = S.cam.pos;
+  const fl = S.plane && S.plane.visible, P0 = fl ? S.pos.clone() : new T.Vector3(0, 0, .3); let want = P0, fov = 60;
+  const dP = P0.distanceTo(E); fov = Math.max(18, Math.min(55, 48 - (dP - 3)*2.2));   // Pilot bleibt stehen und zoomt mit dem Auge mit
+  // Im Tiefflug (Anflug, Platzrunde) die Piste mit ins Bild nehmen, damit man sie anpeilen kann
+  const rp = homeRW(); if(fl && rp && (S.phase === 'fly' || S.phase === 'hold') && S.pos.z < (S.mode === 'landung' ? 5 : 2.5)){
+    const a = P0.clone().sub(E).normalize(), b = rp.clone().sub(E).normalize(), ang = a.angleTo(b);
+    if(ang < 1.1){ const asp = Math.min(1, cam.aspect || 1), need = 2*Math.atan(Math.tan(ang*.62 + .08)/asp)*180/Math.PI;
+      want = E.clone().add(a.multiplyScalar(.62).add(b.multiplyScalar(.38)).normalize().multiplyScalar(dP)); fov = Math.max(fov, Math.min(80, need)); } }
+  S.cam.look.lerp(want, 1 - Math.pow(.0008, dt)); S.cam.fov = (S.cam.fov || fov) + (fov - (S.cam.fov || fov))*(1 - Math.pow(.05, dt));
+  cam.position.copy(root.localToWorld(E.clone())); cam.up.set(0, 1, 0); cam.lookAt(root.localToWorld(S.cam.look.clone())); cam.fov = S.cam.fov; cam.updateProjectionMatrix(); }
+// nächster Punkt der „eigenen“ Piste (Ziellandung: große Piste, sonst Kartenpiste)
+function homeRW(){ if(!S.pos) return null; if(S.mode === 'landung'){ const R = S.bigRW; return new T.Vector3(Math.max(R.x - R.L/2, Math.min(R.x + R.L/2, S.pos.x)), R.y, 0); }
+  const k = S.kranz; return new T.Vector3(Math.max(k.x - S.RL/2, Math.min(k.x + S.RL/2, S.pos.x)), k.y, 0); }
 function hud(){ const m = S.mode; if(m === 'rund') C.hud(`✨ <b>${S.ringIdx || 0}</b>/10`, `<b>${S.score}</b>`); if(m === 'post') C.hud(`🎁 <b>${S.giftsLeft}</b>`, `<b>${S.score}</b>`); if(m === 'landung') C.hud(`🎯 Versuch <b>${Math.min(3, S.tries + 1)}</b>/3`, `<b>${S.score}</b>`); }
 function finish(){ if(!C.running) return; sticks(false); C.sfx.win(); const b = C.best(S.mode, S.score);
   const txt = { rund: `Alle 10 Ringe in <b>${Math.round(S.t)}</b> s`, post: `<b>${S.hits}</b> Geschenke auf der Zielscheibe`, landung: `Ziellande-Punkte: <b>${S.score}</b> von 300` }[S.mode];
