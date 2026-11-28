@@ -1,0 +1,1 @@
+{"name": "Für mein Schwesterherz", "short_name": "Schwesterherz", "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "any", "background_color": "#14203a", "theme_color": "#14203a", "icons": [{"src": "icon512.png", "sizes": "512x512", "type": "image/png"}, {"src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]}

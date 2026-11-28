@@ -2,7 +2,7 @@
 // Kamera-AR: Start auf der Karte; verliert die Kamera die Karte, fliegt er per Lagesensor weiter durch den Raum (Handy + iPad).
 // Raum-Modus (Android/WebXR): Karte auf dem Tisch antippen, dann frei im Raum fliegen.
 // Ohne Kamera: Ansicht aus Pilotensicht am Rand des Flugfelds.
-import { startFamily } from '../core3d.js?v=3';
+import { startFamily } from '../core3d.js?v=4';
 const A = await (await fetch('assets.json?v=3')).json();
 const IW = 1152;
 let T, S = {}, C;
@@ -50,7 +50,7 @@ let thrY = 1; const setters = {};
 const thrSide = () => MODES[MODE].L[1] === 'thr' ? 'L' : 'R';
 // Expo wie am Sender: um die Mitte feinfühlig, voller Ausschlag bleibt erhalten (Gas linear)
 let EXPO = .65; try{ const v = localStorage.getItem('mamfam_papa_expo'); if(v !== null) EXPO = +v; }catch(e){}
-const expo = v => Math.sign(v)*((1 - EXPO)*Math.abs(v) + EXPO*Math.abs(v)**3);
+const expo = v => { const n = 3 + Math.max(0, EXPO - .5)*8; return Math.sign(v)*((1 - EXPO)*Math.abs(v) + EXPO*Math.abs(v)**n); };   // ab 50 % wird die Kurve deutlich weicher (Exponent 3 → 5,4 bei 80 %)
 function onStick(side, x, y){ const [ax, ay] = MODES[MODE][side]; K[ax] = expo(x);
   if(ay === 'thr'){ thrY = y; K.thr = (1 - y)/2; document.querySelector('#thrBar div').style.height = (K.thr*100) + '%'; } else K[ay] = expo(y); }
 stick(document.getElementById('stL'), (x, y) => onStick('L', x, y), set => { setters.L = set; set(0, MODES[MODE].L[1] === 'thr' ? thrY : 0); });
@@ -145,9 +145,9 @@ const game = {
   idle(dt, t){ if(!C.ar) placeCam(dt); fx(dt); },
   start(mode, ctx){
     S.mode = mode; S.score = 0; S.t = 0; S.crashT = 0; S.landed = 0; S.tries = 0; S.giftsLeft = 8; S.hits = 0;
-    clearObjs(); resetFlight(false); S.phase = 'lift'; S.liftT = 0;
-    if(mode === 'rund'){ makeThermals(); makeRings(); ctx.hint(modeText() + ' Flieg durch die goldenen Ringe – Thermik (Funkeln) trägt dich nach oben!', 6500); }
-    if(mode === 'post'){ makeThermals(); nextHouse(); ctx.hint('Weit draußen liegt eine riesige Zielscheibe im Schnee (der Pfeil am Rand zeigt die Richtung). Der weiße Kreis zeigt, wo dein Geschenk landet – wird er GRÜN, drück 🎁! Die Mitte gibt die meisten Punkte.', 8000); }
+    clearObjs(); resetFlight(false); if(mode === 'landung'){ approachStart(); } else groundStart();
+    if(mode === 'rund'){ makeThermals(); makeRings(); ctx.hint(modeText() + ' Dein Flugzeug steht auf der Piste: Gas langsam hoch, bei genug Fahrt Höhe ziehen. Dann durch die goldenen Ringe – Thermik (Funkeln) trägt dich nach oben!', 8000); }
+    if(mode === 'post'){ makeThermals(); nextHouse(); ctx.hint('Erst starten: Gas hoch, bei genug Fahrt Höhe ziehen. Weit draußen liegt eine riesige Zielscheibe im Schnee (der Pfeil am Rand zeigt die Richtung). Der weiße Kreis zeigt, wo dein Geschenk landet – wird er GRÜN, drück 🎁! Die Mitte gibt die meisten Punkte.', 9500); }
     S.bigRWg.visible = mode === 'landung';
     S.runway.visible = mode !== 'landung'; S.rwLights.forEach(l => { if(l.parent !== S.bigRWg) l.visible = mode !== 'landung'; });
     if(mode === 'landung'){ S.target.position.set(S.bigRW.x, S.bigRW.y, .012); S.target.scale.setScalar(S.bigRW.Z/S.kranzR); }
@@ -157,9 +157,11 @@ const game = {
   update(dt, t, ctx){
     S.t += dt;
     if(S.phase === 'lift') liftOff(dt);
+    else if(S.phase === 'ground') groundRoll(dt);
+    else if(S.phase === 'hold'){ if(Math.abs(K.ail) + Math.abs(K.ele) + Math.abs(K.rud) > .12 || Math.abs(K.thr - S.thr0) > .05){ S.phase = 'fly'; C.hint(''); } }
     else if(S.phase === 'fly') fly(dt);
-    else if(S.phase === 'crash'){ S.crashT -= dt; if(S.crashT <= 0){ if(S.mode === 'landung' && S.tries >= 3) return finish(); resetFlight(false); S.phase = S.mode === 'landung' ? 'fly' : 'lift'; S.liftT = 0; if(S.mode === 'landung') approachStart(); } }
-    else if(S.phase === 'landed'){ S.v *= Math.pow(.15, dt); S.pos.addScaledVector(fwd(), S.v*dt); S.pos.z = .02; S.landT -= dt; if(S.landT <= 0){ if(S.mode === 'landung' && S.tries < 3){ resetFlight(false); S.phase = 'fly'; approachStart(); } else if(S.mode === 'landung') finish(); else { resetFlight(false); S.phase = 'lift'; S.liftT = 0; } } }
+    else if(S.phase === 'crash'){ S.crashT -= dt; if(S.crashT <= 0){ if(S.mode === 'landung' && S.tries >= 3) return finish(); resetFlight(false); if(S.mode === 'landung') approachStart(); else groundStart(); } }
+    else if(S.phase === 'landed'){ S.v *= Math.pow(.15, dt); S.pos.addScaledVector(fwd(), S.v*dt); S.pos.z = .02; S.landT -= dt; if(S.landT <= 0){ if(S.mode === 'landung' && S.tries < 3){ resetFlight(false); approachStart(); } else if(S.mode === 'landung') finish(); else { S.phase = 'ground'; S.v = 0; S.banner.visible = false; S.rotHint = 0; } } }
     pose(); banner(dt); thermals(dt, t); rings(dt, t); gifts(dt); beacon(t); fx(dt);
     if(!ctx.ar) placeCam(dt);
     engine();
@@ -259,9 +261,22 @@ function resetFlight(first){ S.pos = new T.Vector3(S.printPos.x, S.printPos.y, .
 function approachStart(){ // Queranflug weit draußen, dann selbst in den Endanflug auf die große Piste eindrehen
   const end = Math.random() < .5 ? 1 : -1, side = Math.random() < .5 ? 1 : -1, R = S.bigRW;
   S.pos.set(R.x + end*(R.L/2 + 6), R.y + side*10, 4.5); S.yaw = side > 0 ? -Math.PI/2 : Math.PI/2; S.pitch = -.06; S.roll = 0; S.v = P.vapp; setQ();
-  K.thr = .35; thrY = .3; setThrKnob();
+  K.thr = .35; thrY = .3; setThrKnob(); S.thr0 = K.thr; S.phase = 'hold';
   S.print.visible = false; S.platz.visible = true; S.plane.visible = true; S.banner.visible = P.banner; S.trail = []; S.target.material.opacity = .8;
-  C.hint('Queranflug: in Ruhe auf die Achse der großen Piste eindrehen, dann Endanflug – mit Gas die Höhe halten, über dem goldenen Aufsetzpunkt Gas raus und aufsetzen.', 6000); }
+  C.hint('Das Flugzeug wartet im Queranflug – sobald du einen Knüppel bewegst, geht es los. In Ruhe auf die Achse der großen Piste eindrehen, dann Endanflug – mit Gas die Höhe halten, über dem goldenen Aufsetzpunkt Gas raus und aufsetzen.', 6000); }
+window.__papaS = S;   // nur zur Fehlersuche im Browser
+function groundStart(){ // Flugzeug steht am Anfang der Kartenpiste, Gas zu – starten tut der Pilot selbst
+  const k = S.kranz; S.rotHint = 0; S.pos.set(k.x - 2.5, k.y, .02); S.yaw = 0; S.pitch = 0; S.roll = 0; S.v = 0; setQ(); S.phase = 'ground';
+  K.thr = 0; thrY = 1; setThrKnob();
+  S.print.visible = false; S.platz.visible = true; S.plane.visible = true; S.banner.visible = false; S.trail = [];
+  C.hint('Dein Flugzeug steht startbereit auf der Piste. Gas langsam hochschieben, mit dem Seitenruder geradeaus rollen und bei genug Fahrt Höhe ziehen – dann hebt es ab.', 7000); }
+function groundRoll(dt){ // Rollen am Boden: Gas, Rollreibung, Seitenruder lenkt; Abheben erst mit Fahrt UND gezogenem Höhenruder
+  S.v += (K.thr*P.thr*.45 - P.drag*S.v*S.v*1.5 - (S.v > 0 ? 1 : 0))*dt;   // am Boden sanfter beschleunigen (Rollwiderstand) S.v = Math.max(0, Math.min(P.vmax, S.v));
+  S.yaw -= K.rud*1.3*Math.min(1, S.v/1.2)*dt; S.pitch = 0; S.roll = 0; setQ();
+  S.pos.addScaledVector(fwd(), S.v*dt); S.pos.z = .02;
+  const rr = Math.hypot(S.pos.x, S.pos.y); if(rr > ROOM - 1){ S.pos.multiplyScalar((ROOM - 1)/rr); S.pos.z = .02; S.v = Math.min(S.v, .6); if(!S.edgeHint){ S.edgeHint = 1; C.toast('Ende der Wiese – Gas raus, mit Seitenruder umdrehen', 1600); } } else S.edgeHint = 0;
+  if(S.v > P.vs*1.25 && K.ele > .2){ S.phase = 'fly'; S.pitch = .1 + K.ele*.1; S.pos.z = .05; setQ(); S.banner.visible = P.banner; S.trail = []; C.sfx.noise(.4, .1, 900); }
+  else if(S.v > P.vs*1.25 && !S.rotHint){ S.rotHint = 1; C.toast('Genug Fahrt – jetzt Höhe ziehen!', 1200); } }
 function liftOff(dt){ S.liftT += dt; const a = Math.min(1, S.liftT/1.6), e = a*a*(3 - 2*a);
   S.print.visible = a < .25; S.print.material.opacity = 1 - a*4; S.platz.visible = true; S.plane.visible = a > .12; S.banner.visible = P.banner && a > .2;
   S.pos.set(S.printPos.x - e*.6, S.printPos.y + e*.3, .01 + e*1.4); S.pitch = .35*(1 - e) + .05; S.yaw = Math.PI - .12 - e*.5; S.roll = Math.sin(a*Math.PI)*.35; S.v = 1 + e*3.5; setQ();   // gedruckter Segler fliegt nach links
@@ -310,8 +325,8 @@ function shadow(){ const sh = S.shadow; sh.visible = S.plane.visible && S.pos.z 
 function rwBlink(){ S.rwLights.forEach(l => { const k = ((S.t || 0)*2.2 - l.userData.i/6) % 1; l.material.opacity = .55 + (k < .12 ? .45 : 0); }); }
 function pose(){ shadow(); rwBlink(); const p = S.plane; p.position.copy(S.pos); p.quaternion.copy(S.Q); if(p.userData.rudder) p.userData.rudder.rotation.z = -K.rud*.6; if(p.userData.elev) p.userData.elev.rotation.y = K.ele*.4; if(S.phase === 'crash') p.rotateX(1.2);
   const night = p.userData.lights; const bl = (S.t*1.3) % 1 < .12; night[2].material.opacity = bl ? 1 : .15;
-  if(p.userData.prop) p.userData.prop.rotation.x += (S.phase === 'fly' ? 8 + K.thr*60 : 0)*.016;
-  if(p.userData.ab) p.userData.ab.forEach(a => { const k = S.phase === 'fly' ? K.thr : 0; a.scale.setScalar(.03 + k*.09*(0.85 + Math.random()*.3)); a.material.opacity = .3 + k*.7; }); }
+  if(p.userData.prop) p.userData.prop.rotation.x += (S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold' ? 4 + K.thr*60 : 0)*.016;
+  if(p.userData.ab) p.userData.ab.forEach(a => { const k = S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold' ? K.thr : 0; a.scale.setScalar(.03 + k*.09*(0.85 + Math.random()*.3)); a.material.opacity = .3 + k*.7; }); }
 function banner(dt){ if(!S.banner.visible) return; S.trail.unshift(S.pos.clone().addScaledVector(fwd(), -.5)); if(S.trail.length > 90) S.trail.pop();
   const pos = S.banner.geometry.attributes.position, n = 17, L = S.fahneSize[0]*1.5, H = S.fahneSize[1]*1.5;
   // Bannerkante entlang der Spur (Abstand je Spalte), Höhe senkrecht nach unten
@@ -368,7 +383,7 @@ function clearObjs(){ for(const th of S.therm) th.parts.forEach(p => p.parent &&
 // Motorgeräusch (Elektromotor-Summen, nur bei Gas)
 let eng = null; function engine(){ const AC = C.sfx.audio(); if(!eng){ const o = AC.createOscillator(), o2 = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0;
   o.connect(f); o2.connect(f); f.connect(g); g.connect(AC.destination); o.start(); o2.start(); eng = { o, o2, g }; }
-  const on = C.running && S.phase === 'fly'; const th = on ? K.thr : 0; const k = P.snd === 'j' ? [55, 140, 3, .07] : P.snd === 'k' ? [60, 170, 5, .06] : [90, 260, 8, .05];
+  const on = C.running && (S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold'); const th = on ? K.thr : 0; const k = P.snd === 'j' ? [55, 140, 3, .07] : P.snd === 'k' ? [60, 170, 5, .06] : [90, 260, 8, .05];
   eng.o.frequency.setTargetAtTime(k[0] + th*k[1] + S.v*k[2], AC.currentTime, .1); eng.o2.frequency.setTargetAtTime((k[0] + th*k[1])/2, AC.currentTime, .1); eng.g.gain.setTargetAtTime(th*k[3], AC.currentTime, .15); }
 function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, root = C.root;
   const eye = root.localToWorld(S.cam.pos.clone()); const want = S.plane && S.plane.visible ? S.pos.clone() : new T.Vector3(0, 0, .3); S.cam.look.lerp(want, 1 - Math.pow(.02, dt));

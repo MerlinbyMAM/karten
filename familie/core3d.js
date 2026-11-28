@@ -191,6 +191,10 @@ export function startFamily(cfg){
     scene.add(root); root.matrixAutoUpdate = false; root.visible = false; bindInput(r.input || renderer.domElement); await cfg.game.init(ctx); renderer.setAnimationLoop(loop); return ctx; };
   $('bFlat').onclick = () => { audio(); flat(); };
   ctx.showMenu = showMenu; ctx.play = play; window.__fam = ctx;
+  // iPhone/iPad im Querformat: Safari blendet seine Leiste nicht aus – Hinweis auf den Vollbild-Weg (einmal pro Sitzung)
+  { const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+    let told = false; const chk = () => { if(told || !ios || standalone || innerWidth <= innerHeight) return; told = true; setTimeout(() => ctx.toast('Tipp für echtes Vollbild: Teilen ⬆ → „Zum Home-Bildschirm“ – dann die Karte von dort starten.', 6000), 900); };
+    addEventListener('orientationchange', () => setTimeout(chk, 500)); addEventListener('resize', chk); chk(); }
   if(new URLSearchParams(location.search).has('flat')) flat();
   return ctx;
 }

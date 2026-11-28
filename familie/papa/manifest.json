@@ -1,0 +1,1 @@
+{"name": "König der Lüfte", "short_name": "König der Lüfte", "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "any", "background_color": "#0b1530", "theme_color": "#0b1530", "icons": [{"src": "icon512.png", "sizes": "512x512", "type": "image/png"}, {"src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]}
