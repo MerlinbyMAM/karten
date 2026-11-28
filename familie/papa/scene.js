@@ -13,9 +13,9 @@ const G = 6, GF = 3, ROOM = 32, CEIL = 11, PSC = .6;   // GF = Schwerkraft im Fl
 // Flugzeugtypen: Ruderwirkung (Rolle/Nicken/Gieren pro s), Schub, Widerstand, Abreißgeschwindigkeit, Höchstgeschwindigkeit, Sinken, Landegrenze
 const PLANES = {   // Geschwindigkeiten in Kartenbreiten/s; Segler und Cub gutmütig und langsam, Extra und Jet schnell und spitz
   segler: { name: 'Motorsegler', icon: '🪂', roll: 1.5, pitch: 1.3, yaw: .9, thr: 3, drag: .23, vs: .8, vmax: 3.6, sink: .09, vland: 2.4, vref: 1.6, vapp: 1.9, tk: .55, banner: true, snd: 'e' },
-  extra:  { name: 'Extra 330', icon: '🔴', roll: 5.5, pitch: 3.0, yaw: 2.4, thr: 9, drag: .3, vs: 1.4, vmax: 5.5, sink: .15, vland: 3.4, vref: 3, vapp: 3, tk: .9, banner: false, snd: 'k' },
+  extra:  { name: 'Extra 330', icon: '🔴', roll: 3.2, pitch: 2.0, yaw: 1.6, thr: 4.5, drag: .35, vs: .9, vmax: 3.6, sink: .12, vland: 2.4, vref: 2, vapp: 2, tk: .75, banner: false, snd: 'k' },
   cub:    { name: 'Super Cub', icon: '🟡', roll: 1.4, pitch: 1.3, yaw: 1.1, thr: 2.8, drag: .3, vs: .7, vmax: 3, sink: .12, vland: 2.2, vref: 1.5, vapp: 1.7, tk: .6, banner: true, snd: 'k' },
-  f18:    { name: 'F/A-18 Jet', icon: '✈️', roll: 4.2, pitch: 2.2, yaw: .9, thr: 14, drag: .25, vs: 2, vmax: 7.5, sink: .2, vland: 4.4, vref: 4.2, vapp: 4.2, tk: 1.1, banner: false, snd: 'j' } };
+  f18:    { name: 'F/A-18 Jet', icon: '✈️', roll: 2.6, pitch: 1.6, yaw: .7, thr: 6, drag: .3, vs: 1.2, vmax: 4.5, sink: .15, vland: 3, vref: 2.6, vapp: 2.7, tk: .85, banner: false, snd: 'j' } };
 let PT = 'segler'; try{ const v = localStorage.getItem('mamfam_papa_plane'); if(PLANES[v]) PT = v; }catch(e){}
 let P = PLANES[PT];
 // ---------- Knüppel (DOM) ----------
@@ -140,7 +140,7 @@ const game = {
       for(let i = 0; i < 90; i++){ const a = Math.random()*Math.PI*2, r = 22 + Math.random()*30, s = .8 + Math.random()*1.4; const m = new T.Mesh(tree, tm); m.rotation.x = Math.PI/2; m.position.set(Math.cos(a)*r, Math.sin(a)*r, .9*s); m.scale.setScalar(s); root.add(m);
         const cap = new T.Mesh(new T.ConeGeometry(.22, .6, 7), sm); cap.rotation.x = Math.PI/2; cap.position.set(m.position.x, m.position.y, 1.55*s); cap.scale.setScalar(s); root.add(cap); }
       ctx.scene.fog = new T.Fog(0x0b1830, 14, 55); ctx.camera.fov = 55; ctx.camera.far = 120; ctx.camera.updateProjectionMatrix();
-      S.cam = { pos: new T.Vector3(0, -2.7, .7), look: new T.Vector3(0, 0, .3) };   // Pilot steht seitlich der Landebahn
+      S.cam = { pos: new T.Vector3(0, -7, 1), look: new T.Vector3(0, 0, .3) };   // Pilot steht seitlich der Landebahn
       placeCam(1);
     }
     resetFlight(true);
@@ -423,7 +423,7 @@ let eng = null; function engine(){ const AC = C.sfx.audio(); if(!eng){ const o =
   eng.o.frequency.setTargetAtTime(k[0] + th*k[1] + S.v*k[2], AC.currentTime, .1); eng.o2.frequency.setTargetAtTime((k[0] + th*k[1])/2, AC.currentTime, .1); eng.g.gain.setTargetAtTime(th*k[3], AC.currentTime, .15); }
 function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, root = C.root, E = S.cam.pos;
   const fl = S.plane && S.plane.visible, P0 = fl ? S.pos.clone() : new T.Vector3(0, 0, .3); let want = P0, fov = 60;
-  const dP = P0.distanceTo(E); fov = Math.max(18, Math.min(55, 48 - (dP - 3)*2.2));   // Pilot bleibt stehen und zoomt mit dem Auge mit
+  const dP = P0.distanceTo(E); fov = Math.max(16, Math.min(50, 44 - (dP - 3)*2.6));   // Pilot bleibt stehen und zoomt mit dem Auge mit
   // Im Tiefflug (Anflug, Platzrunde) die Piste mit ins Bild nehmen, damit man sie anpeilen kann
   const rp = homeRW(); if(fl && rp && (S.phase === 'fly' || S.phase === 'hold') && S.pos.z < (S.mode === 'landung' ? 5 : 2.5)){
     const a = P0.clone().sub(E).normalize(), b = rp.clone().sub(E).normalize(), ang = a.angleTo(b);
