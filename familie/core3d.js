@@ -31,8 +31,8 @@ export function startFamily(cfg){
   const px = (x, y) => ({ x: x / IW - .5, y: ASP / 2 - y / IW });
   const css = document.createElement('style');
   css.textContent = `
-  html,body{margin:0;height:100%;background:${cfg.bg || '#0b1626'};color:#fff;font-family:Georgia,'Times New Roman',serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
-  #view,#ar{position:fixed;inset:0}#ar{display:none}
+  html,body{margin:0;height:100%;height:100dvh;background:${cfg.bg || '#0b1626'};color:#fff;font-family:Georgia,'Times New Roman',serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+  #view,#ar{position:fixed;left:0;top:0;width:100vw;height:100dvh}#ar{display:none}
   #view canvas,#ar canvas{touch-action:none}
   .ov{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:22px;box-sizing:border-box;z-index:10;text-align:center;
       background:radial-gradient(circle at 50% 30%,${cfg.ovA || 'rgba(70,28,30,.93)'},${cfg.ovB || 'rgba(8,12,22,.97)'});overflow:auto}
@@ -100,7 +100,7 @@ export function startFamily(cfg){
   ctx.best = (k, v) => { const key = 'mamfam_' + cfg.id + '_' + k; let b = 0; try{ b = +localStorage.getItem(key) || 0; if(v > b){ localStorage.setItem(key, v); } }catch(e){} return Math.max(b, v || 0); };
   ctx.end = (emoji, title, text) => { ctx.running = false; $('hud').style.display = 'none'; $('resE').textContent = emoji; $('resT').textContent = title; $('resP').innerHTML = text; setTimeout(() => $('res').style.display = 'flex', 900); };
   function showMenu(){ ctx.running = false; $('hud').style.display = 'none'; $('res').style.display = 'none'; $('menu').style.display = 'flex'; }
-  function play(id){ audio(); $('menu').style.display = 'none'; $('res').style.display = 'none'; $('hud').style.display = 'flex'; $('topBtns').style.display = 'flex'; ctx.mode = id; ctx.running = true; musicT = 0; cfg.game.start(id, ctx); }
+  function play(id){ audio(); try{ const d = document.documentElement; if(d.requestFullscreen && !document.fullscreenElement && matchMedia('(pointer:coarse)').matches) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }catch(e){} $('menu').style.display = 'none'; $('res').style.display = 'none'; $('hud').style.display = 'flex'; $('topBtns').style.display = 'flex'; ctx.mode = id; ctx.running = true; musicT = 0; cfg.game.start(id, ctx); }
   $('modes').innerHTML = cfg.modes.map(m => `<button class="mode" data-m="${m.id}"><i>${m.icon}</i><b>${m.name}</b><span>${m.desc}</span></button>`).join('');
   $('modes').querySelectorAll('.mode').forEach(b => b.onclick = () => play(b.dataset.m));
   $('bAgain').onclick = () => play(ctx.mode); $('bBack').onclick = showMenu; $('bMenu').onclick = showMenu;
@@ -149,9 +149,11 @@ export function startFamily(cfg){
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.outputColorSpace = THREE.SRGBColorSpace;
     $('view').appendChild(renderer.domElement); scene = new THREE.Scene(); scene.background = new THREE.Color(cfg.bg || '#0b1626');
     camera = new THREE.PerspectiveCamera(38, 1, .01, 50); scene.add(root); root.rotation.x = cfg.lay ? -Math.PI/2 : -.18;
-    const fit = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w/h; const fov = camera.fov*Math.PI/180;
+    const fit = () => { const vv = window.visualViewport, w = Math.round(vv ? vv.width : innerWidth), h = Math.round(vv ? vv.height : innerHeight); window.scrollTo(0, 0); renderer.setSize(w, h); camera.aspect = w/h; const fov = camera.fov*Math.PI/180;
       const dh = (ASP*1.08/2)/Math.tan(fov/2), dw = (1.08/2)/Math.tan(fov/2)/camera.aspect; const d = Math.max(dh, dw); camera.position.set(0, -.05, d); camera.lookAt(0, -.02, 0); camera.updateProjectionMatrix(); };
-    fit(); addEventListener('resize', fit); if(cfg.lay){ scene.background = new THREE.Color(cfg.sky || '#0b1626'); ctx.flatFit = fit; } ctx.camera = camera; ctx.scene = scene; ctx.renderer = renderer;
+    fit(); addEventListener('resize', fit);
+    // Handy drehen: Safari meldet die neue Größe erst verzögert (Adressleiste) → mehrfach nachmessen
+    const refit = () => [60, 250, 600, 1200].forEach(t => setTimeout(fit, t)); addEventListener('orientationchange', refit); if(window.visualViewport) visualViewport.addEventListener('resize', refit); if(cfg.lay){ scene.background = new THREE.Color(cfg.sky || '#0b1626'); ctx.flatFit = fit; } ctx.camera = camera; ctx.scene = scene; ctx.renderer = renderer;
     bindInput(renderer.domElement); await cfg.game.init(ctx); renderer.setAnimationLoop(loop); showMenu();
   }
   /* ---------- AR: Karte erkennen, Spiel liegt direkt darauf ---------- */
