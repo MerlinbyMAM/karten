@@ -66,7 +66,7 @@ function applyMode(m){ MODE = m; try{ localStorage.setItem('mamfam_papa_mode', m
 const modeText = () => { const L = MODES[MODE].L.map(a => NAMES[a]), R = MODES[MODE].R.map(a => NAMES[a]); return `Mode ${MODE} – links: ${L[1]} und ${L[0]}, rechts: ${R[1]} und ${R[0]}.`; };
 function sticks(on){ for(const id of ['stL', 'stR', 'thrBar', 'slowBtn']) document.getElementById(id).style.display = on ? 'block' : 'none'; if(!on) document.getElementById('tgtArrow').style.display = 'none'; document.getElementById('gift').style.display = on && S.mode === 'post' ? 'block' : 'none'; }
 document.getElementById('gift').addEventListener('pointerdown', e => { e.stopPropagation(); dropGift(); });
-document.getElementById('slowBtn').addEventListener('pointerdown', e => { e.stopPropagation(); S.slow = !S.slow; e.currentTarget.classList.toggle('on', S.slow); e.currentTarget.textContent = S.slow ? '🐢 Zeitlupe AN' : '🐢 Zeitlupe'; C.toast(S.slow ? 'Zeitlupe: alles 80 % langsamer – in Ruhe sortieren' : 'Normale Geschwindigkeit', 1300); });
+document.getElementById('slowBtn').addEventListener('pointerdown', e => { e.stopPropagation(); S.slow = !S.slow; e.currentTarget.classList.toggle('on', S.slow); e.currentTarget.textContent = S.slow ? '🐢 Zeitlupe AN' : '🐢 Zeitlupe'; C.toast(S.slow ? 'Zeitlupe: alles halb so schnell – in Ruhe sortieren' : 'Normale Geschwindigkeit', 1300); });
 // ---------- Lagesensor (Raumflug, wenn die Karte aus dem Bild ist) ----------
 const ori = { q: null };
 function onOri(e){ if(e.alpha == null) return; const E = new T.Euler(), q = new T.Quaternion(), d = Math.PI/180;
@@ -158,7 +158,7 @@ const game = {
     sticks(true); hud();
   },
   update(dt, t, ctx){
-    const rdt = dt; if(S.slow) dt *= .2;   // Zeitlupe: Flugzeug, Ruder, Geschenke, Thermik – alles 80 % langsamer
+    const rdt = dt; if(S.slow) dt *= .5;   // Zeitlupe: Flugzeug, Ruder, Geschenke, Thermik – alles halb so schnell
     S.t += dt;
     if(S.phase === 'lift') liftOff(dt);
     else if(S.phase === 'ground') groundRoll(dt);
