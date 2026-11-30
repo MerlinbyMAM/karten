@@ -14,6 +14,7 @@ const MODE = 'tierlauf';
 export function addTierlauf(game, opt){
   const G0 = { ...game };
   const TL = { on: false, loaded: false };
+  const SZ = opt.size || 1, CS = Math.min(SZ, 1.9), SZB = Math.sqrt(SZ); window.__TL = TL;   // __TL nur zur Fehlersuche   // Tiergröße (Katze = 1), Kamera- und Ballmaßstab
   let T, C, W;                                   // THREE, ctx, Welt-Gruppe
   game.init = async (ctx) => { await G0.init(ctx); C = ctx; T = ctx.THREE; window.__TL = TL; ui(); };
   game.start = (mode, ctx) => { if(mode === MODE) startTL(); else { stopTL(); G0.start(mode, ctx); } };
@@ -71,9 +72,9 @@ export function addTierlauf(game, opt){
     bar.style.width = '100%';
     W = new T.Group(); W.name = 'tierlauf';
     // Tier auf Länge 1 bringen, Pfoten auf den Boden, Mitte auf 0
-    const model = gltf.scene; let mesh = null; model.traverse(o => { if(o.isSkinnedMesh && !mesh) mesh = o; if(o.isMesh) o.frustumCulled = false; });
+    const model = gltf.scene; let mesh = null; model.traverse(o => { if(o.isSkinnedMesh && (!mesh || o.geometry.attributes.position.count > mesh.geometry.attributes.position.count)) mesh = o; if(o.isMesh) o.frustumCulled = false; });   // Körper = größtes Netz (Maul/Zähne/Zunge sind eigene Netze)
     model.updateMatrixWorld(true); mesh.geometry.computeBoundingBox(); const bb = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
-    const len = bb.max.z - bb.min.z, s = 1/len; model.scale.setScalar(s); model.position.set(-(bb.min.x + bb.max.x)/2*s, -bb.min.y*s, -(bb.min.z + bb.max.z)/2*s);
+    const len = bb.max.z - bb.min.z, s = SZ/len; model.scale.setScalar(s); model.position.set(-(bb.min.x + bb.max.x)/2*s, -bb.min.y*s, -(bb.min.z + bb.max.z)/2*s);   // Länge = SZ (Katze 1, Tiger größer)
     TL.height = (bb.max.y - bb.min.y)*s;
     const mat = mesh.material; mat.metalness = 0; mat.roughness = .86; if(mat.map) mat.map.anisotropy = 8;
     // Fell: Schalen auf dem gleichen Skelett, Haare per Zufallsmuster, unten dunkler
@@ -95,7 +96,7 @@ export function addTierlauf(game, opt){
     TL.mixer = new T.AnimationMixer(model); TL.A = {};
     for(const clip of gltf.animations){ const a = TL.mixer.clipAction(clip); TL.A[clip.name] = a; }
     for(const n of ['stehen', 'schritt', 'trab', 'galopp']){ const a = TL.A[n]; a.play(); a.setEffectiveWeight(n === 'stehen' ? 1 : 0); }
-    for(const n of ['sprung', 'fauchen', 'putzen', 'sitzen', 'strecken']) if(TL.A[n]){ TL.A[n].setLoop(n === 'putzen' ? T.LoopRepeat : T.LoopOnce); TL.A[n].clampWhenFinished = true; }
+    for(const n of ['sprung', 'fauchen', 'putzen', 'sitzen', 'strecken', 'miau']) if(TL.A[n]){ TL.A[n].setLoop(n === 'putzen' ? T.LoopRepeat : T.LoopOnce); TL.A[n].clampWhenFinished = true; }
     TL.bone = n => model.getObjectByName(n);
     TL.eyes = ['augeL', 'augeR'].map(TL.bone).filter(Boolean); TL.jaw = TL.bone('kiefer'); TL.head = TL.bone('kopf'); TL.neck = TL.bone('hals2');
     TL.rest = [...TL.eyes, TL.jaw, TL.head, TL.neck].filter(Boolean).map(b => ({ b, q: b.quaternion.clone(), s: b.scale.clone() }));
@@ -176,7 +177,7 @@ export function addTierlauf(game, opt){
   }
   function buildBall(){
     const yarn = canvasTex(256, 128, (x, w, h) => { x.fillStyle = opt.ballColor || '#c8202a'; x.fillRect(0, 0, w, h); x.lineWidth = 3; for(let i = 0; i < 70; i++){ x.strokeStyle = `rgba(${Math.random() < .5 ? '255,220,200' : '90,0,10'},${.25 + Math.random()*.3})`; x.beginPath(); const y = Math.random()*h; x.moveTo(0, y); x.bezierCurveTo(w*.3, y + Math.random()*60 - 30, w*.6, y + Math.random()*60 - 30, w, y); x.stroke(); } });
-    const b = new T.Mesh(new T.SphereGeometry(.15, 28, 20), new T.MeshStandardMaterial({ map: yarn, roughness: 1 })); W.add(b);
+    const b = new T.Mesh(new T.SphereGeometry(.15*SZB, 28, 20), new T.MeshStandardMaterial({ map: yarn, roughness: 1 })); W.add(b);
     const tail = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([new T.Vector3(0, -.13, 0), new T.Vector3(.12, -.15, .1), new T.Vector3(.3, -.15, .05), new T.Vector3(.45, -.15, .2)]), 20, .012, 6), new T.MeshStandardMaterial({ color: opt.ballColor || '#c8202a', roughness: 1 }));
     TL.ball = { m: b, tail, p: new T.Vector3(2, .15, 1), v: new T.Vector3(), cool: 0 }; W.add(tail);
     TL.ballShadow = new T.Mesh(new T.PlaneGeometry(.4, .4).rotateX(-Math.PI/2), new T.MeshBasicMaterial({ map: TL.shadowTex, transparent: true, depthWrite: false })); W.add(TL.ballShadow);
@@ -198,14 +199,14 @@ export function addTierlauf(game, opt){
     TL.room.visible = st === 'flat';
     TL.bounds = st === 'flat' ? { x0: -5.65, x1: 5.65, z0: -5.65, z1: 5.65 } : null; TL.R = st === 'xr' ? 4.2 : 3.1;
     // Ringe neu (in AR/XR enger und um die Karte verteilt)
-    TL.rings.forEach((r, i) => { r.done = false; r.pop = 0; r.g.visible = true; r.g.scale.setScalar(1); const p = r.base.clone(); if(st !== 'flat'){ const a = i/8*Math.PI*2 + .3, d = (i%2 ? 2.2 : 1.5)*(st === 'xr' ? 1.25 : .9); p.x = Math.cos(a)*d; p.z = Math.sin(a)*d; r.g.rotation.y = -a; } r.g.position.copy(p); r.side = 0; });
+    TL.rings.forEach((r, i) => { r.done = false; r.pop = 0; r.g.visible = true; r.g.scale.setScalar(SZ); const p = r.base.clone(); p.y = Math.min(p.y*SZ, 3.85 - .55*SZ); if(st !== 'flat'){ const a = i/8*Math.PI*2 + .3, d = (i%2 ? 2.2 : 1.5)*(st === 'xr' ? 1.25 : .9); p.x = Math.cos(a)*d; p.z = Math.sin(a)*d; r.g.rotation.y = -a; } r.g.position.copy(p); r.side = 0; });
     const b = TL.ball; b.p.set(st === 'flat' ? 1.8 : 1.2, .15, st === 'flat' ? .6 : 1.2); b.v.set(0, 0, 0); b.cool = 0;
     // Tier: startet in der Karte
     TL.pos = st === 'flat' ? new T.Vector3(0, .55, -5.35) : new T.Vector3(0, -.6, 0); TL.vy = 0; TL.yaw = 0; TL.speed = 0; TL.air = false; TL.ground = 0;
     TL.intro = 0; TL.introFrom = TL.pos.clone(); TL.introTo = st === 'flat' ? new T.Vector3(0, 0, -3.95) : new T.Vector3(0, 0, .9);
     TL.shot = null; TL.idleT = 0; TL.blinkT = 1.5; TL.blink = 0; TL.squint = 0; TL.jawT = 0; TL.score = 0; TL.balls = 0; TL.t = 0; TL.camYaw = TL.stage === 'flat' ? Math.PI : 0; TL.camOff = 0; TL.camPitch = 0; TL.cp = null; TL.won = false;
     TL.animal.visible = true; TL.animal.scale.setScalar(.05); TL.on = true; TL.air = true; C.snowAmount = st === 'flat' ? 0 : 1;
-    for(const n of ['sprung', 'fauchen', 'putzen', 'sitzen', 'strecken']) TL.A[n] && TL.A[n].stop();
+    for(const n of ['sprung', 'fauchen', 'putzen', 'sitzen', 'strecken', 'miau']) TL.A[n] && TL.A[n].stop();
     oneShot('sprung', .3, 1.0); C.sfx.noise(.25, .25, 1200);
     if(st === 'flat'){ C.camera.position.set(0, 1.2, .8); C.camera.lookAt(0, .7, -3); }
     hud(); controls(true);
@@ -220,7 +221,7 @@ export function addTierlauf(game, opt){
     a.reset(); a.enabled = true; a.setEffectiveTimeScale(ts); a.time = from*a.getClip().duration; a.setEffectiveWeight(1); a.fadeIn(fade); a.play(); TL.shot = { a, name, t: 0, len: (a.getClip().duration*(1 - from))/ts }; }
   function endShot(f = .25){ if(!TL.shot) return; TL.shot.a.fadeOut(f); TL.shot = null; }
   // Gangarten nach Bewegungsstudien: Geschwindigkeit je Gang (in Tierlängen/s) aus Schrittlänge und Takt der Blender-Zyklen → Pfoten rutschen nicht
-  const GV = opt.gait || { w: .30, t: .96, g: 2.46 };
+  const GV0 = opt.gait || { w: .30, t: .96, g: 2.46 }, GV = { w: GV0.w*SZ, t: GV0.t*SZ, g: GV0.g*SZ };
   function locomotion(v, k){ const A = TL.A, cl = (x) => Math.max(0, Math.min(1, x)), g = GV;
     let wi = cl(1 - v/(g.w*.45)), ww = v < g.w ? cl(v/g.w) : cl((g.t - v)/(g.t - g.w)), wt = v < g.t ? cl((v - g.w)/(g.t - g.w)) : cl((g.g - v)/(g.g - g.t)), wg = cl((v - g.t)/(g.g - g.t));
     const s = wi + ww + wt + wg || 1; [wi, ww, wt, wg] = [wi/s, ww/s, wt/s, wg/s];
@@ -243,10 +244,11 @@ export function addTierlauf(game, opt){
     const want = moving ? Math.max(-.5, Math.min(.5, (TL.turnErr || 0)*.6)) : camLook ? Math.max(-.7, Math.min(.7, cr)) : near ? Math.max(-.6, Math.min(.6, a)) : 0;
     TL.look = (TL.look || 0) + (want - (TL.look || 0))*Math.min(1, dt*(moving ? 8 : 4));
     worldRot(TL.neck, up, TL.look*.45); TL.model.updateMatrixWorld(true); worldRot(TL.head, up, TL.look*.55);
-    if(TL.jawT > 0){ TL.jawT -= dt; TL.model.updateMatrixWorld(true); worldRot(TL.jaw, ax, Math.sin(Math.min(1, (.6 - TL.jawT)/.6)*Math.PI)*.42); }
+    if(TL.jawT > 0 && TL.A.miau){ TL.jawT = 0; if(TL.speed < .3*SZ && !TL.air && !TL.shot) oneShot('miau', 0, 1.15); }   // echtes Maul: Miauen als Bewegung statt Kiefer-Drehung
+    if(TL.jawT > 0){ TL.jawT -= dt; TL.model.updateMatrixWorld(true); worldRot(TL.jaw, ax, Math.sin(Math.min(1, (.6 - TL.jawT)/.6)*Math.PI)*.42); }   // nur noch für alte Modelle ohne Miau-Bewegung
   }
   function gesture(){ const list = opt.gestures || ['miau', 'fauchen', 'putzen', 'strecken', 'sitzen']; TL.gi = ((TL.gi ?? -1) + 1) % list.length; const g = list[TL.gi];
-    if(g === 'miau'){ TL.jawT = .6; opt.voice ? opt.voice(C, 'ruf') : C.sfx.meow(1 + Math.random()*.15); return; }
+    if(g === 'miau'){ if(TL.A.miau && TL.speed < .3*SZ && !TL.air) oneShot('miau', 0, 1); else TL.jawT = .6; opt.voice ? opt.voice(C, 'ruf') : C.sfx.meow(1 + Math.random()*.15); return; }
     if(g === 'fauchen'){ oneShot('fauchen', 0, 1.1); opt.voice ? opt.voice(C, 'fauch') : C.sfx.noise(.7, .35, 2500); return; }
     oneShot(g, 0, 1); if(g === 'sitzen' || g === 'putzen') { TL.squint = 2.5; } }
 
@@ -256,7 +258,7 @@ export function addTierlauf(game, opt){
     const st = TL.stage; let s = live && TL.intro >= 1 ? stick() : { x: 0, y: 0, l: 0 };
     // Intro: Tier springt aus der Karte
     if(TL.intro < 1){ TL.intro = Math.min(1, TL.intro + dt/1.1); const k = TL.intro, e = 1 - Math.pow(1 - k, 3);
-      TL.pos.lerpVectors(TL.introFrom, TL.introTo, e); TL.pos.y = TL.introFrom.y*(1 - k) + Math.sin(k*Math.PI)*.55; TL.animal.scale.setScalar(.05 + .95*Math.min(1, k*1.6));
+      TL.pos.lerpVectors(TL.introFrom, TL.introTo, e); TL.pos.y = TL.introFrom.y*(1 - k) + Math.sin(k*Math.PI)*.55*Math.sqrt(SZ); TL.animal.scale.setScalar(.05 + .95*Math.min(1, k*1.6));
       if(k >= 1){ TL.pos.y = 0; C.sfx.noise(.15, .2, 600); opt.voice ? opt.voice(C, 'ruf') : C.sfx.meow(1.05); TL.jawT = .6; } }
     // Richtung relativ zur Kamera
     const cam = C.camera; const cp = new T.Vector3().setFromMatrixPosition(cam.matrixWorld), cf = new T.Vector3(0, 0, -1).transformDirection(cam.matrixWorld);
@@ -269,11 +271,11 @@ export function addTierlauf(game, opt){
     else TL.idleT += dt;
     TL.speed += (want*(s.l > .08 ? Math.max(.2, Math.cos(Math.min(1.5, Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - TL.yaw), Math.cos(Math.atan2(dx, dz) - TL.yaw)))))) : 0) - TL.speed)*Math.min(1, dt*(TL.air ? .5 : 4));
     // Springen
-    if(TL.wantJump && !TL.air && TL.intro >= 1 && live){ TL.air = true; TL.vy = 5.2; oneShot('sprung', .3, 1.05, .08); C.sfx.noise(.18, .18, 900); TL.idleT = 0; }
+    if(TL.wantJump && !TL.air && TL.intro >= 1 && live){ TL.air = true; TL.vy = 5.2*Math.sqrt(SZ); oneShot('sprung', .3, 1.05, .08); C.sfx.noise(.18, .18, 900); TL.idleT = 0; }
     TL.wantJump = false; if(TL.wantFace && live && TL.intro >= 1){ gesture(); TL.idleT = 0; } TL.wantFace = false;
     if(TL.intro >= 1){
       const sp = TL.speed; TL.pos.x += Math.sin(TL.yaw)*sp*dt; TL.pos.z += Math.cos(TL.yaw)*sp*dt;
-      collide(TL.pos, .28, TL.pos.y);
+      collide(TL.pos, .28*SZ, TL.pos.y);
       const gh = groundAt(TL.pos.x, TL.pos.z, TL.pos.y);
       if(TL.air){ TL.vy -= 14*dt; TL.pos.y += TL.vy*dt; if(TL.pos.y <= gh && TL.vy < 0){ TL.pos.y = gh; TL.air = false; TL.vy = 0; C.sfx.noise(.12, .15, 500); } }
       else { if(TL.pos.y > gh + .03){ TL.air = true; TL.vy = 0; } else TL.pos.y = gh; }
@@ -283,13 +285,13 @@ export function addTierlauf(game, opt){
     if(TL.shot){ TL.shot.t += dt; if(TL.shot.name === 'sprung' && !TL.air && TL.shot.t > .25) endShot(.18); else if(TL.shot.name !== 'sitzen' && TL.shot.t > TL.shot.len + .05) endShot(.3); if(TL.shot && TL.shot.name !== 'sitzen' && TL.shot.name !== 'putzen') {} }
     if(!TL.shot || TL.shot.name !== 'sitzen') C.sfx.purr(TL.squint > 0 && !opt.voice ? .3 : 0);
     const shotW = TL.shot ? TL.shot.a.getEffectiveWeight() : 0;
-    locomotion(TL.air ? Math.min(TL.speed, 1.4) : TL.speed, Math.max(0, 1 - shotW));
+    locomotion(TL.air ? Math.min(TL.speed, 1.4*SZ) : TL.speed, Math.max(0, 1 - shotW));
     for(const r of TL.rest){ r.b.quaternion.copy(r.q); r.b.scale.copy(r.s); }   // Mimik-Knochen erst auf Ruhe, dann Animation drüber
     TL.mixer.update(dt);
     TL.animal.position.copy(TL.pos); TL.animal.rotation.set(0, TL.yaw, 0);
     // leichte Schräglage in Kurven
     face(dt);
-    TL.shadow.position.set(TL.pos.x, groundAt(TL.pos.x, TL.pos.z, TL.pos.y) + .006, TL.pos.z); TL.shadow.rotation.y = TL.yaw; const hs = Math.max(.4, 1 - (TL.pos.y - groundAt(TL.pos.x, TL.pos.z, TL.pos.y))*.5); TL.shadow.scale.setScalar(hs); TL.shadow.material.opacity = hs;
+    TL.shadow.position.set(TL.pos.x, groundAt(TL.pos.x, TL.pos.z, TL.pos.y) + .006, TL.pos.z); TL.shadow.rotation.y = TL.yaw; const hs = Math.max(.4, 1 - (TL.pos.y - groundAt(TL.pos.x, TL.pos.z, TL.pos.y))*.5); TL.shadow.scale.setScalar(hs*SZ); TL.shadow.material.opacity = hs;
     ball(dt, live); rings(dt, t, live); fx(dt);
     if(st === 'flat') { follow(dt); TL.lights.forEach(l => l.material.opacity = .55 + .45*Math.sin(t*2.3 + l.userData.ph)); TL.star.rotation.y += dt*.6; TL.treeLight.intensity = 5.5 + Math.sin(t*3)*.6; }
     if(live) hud();
@@ -305,27 +307,27 @@ export function addTierlauf(game, opt){
   }
   function follow(dt){ const cam = C.camera; if(TL.camFix){ cam.position.copy(TL.camFix.p); cam.lookAt(TL.camFix.l); return; }
     // eigene Kameraposition merken (ein Größenwechsel des Fensters setzt die Kamera sonst zurück)
-    if(!TL.cp || TL.intro < .05) TL.cp = new T.Vector3(0, 1.25, -1.75);
-    if(TL.intro < 1){ const k = TL.intro; TL.cp.lerp(new T.Vector3(0, 1.25, -1.75), Math.min(1, dt*2)); cam.position.copy(TL.cp); cam.lookAt(TL.pos.x, .55, TL.pos.z - .4*(1 - k)); return; }
+    if(!TL.cp || TL.intro < .05) TL.cp = new T.Vector3(0, 1.25*CS, -1.75 + .6*(CS - 1));
+    if(TL.intro < 1){ const k = TL.intro; TL.cp.lerp(new T.Vector3(0, 1.25*CS, -1.75 + .6*(CS - 1)), Math.min(1, dt*2)); cam.position.copy(TL.cp); cam.lookAt(TL.pos.x, .55*CS, TL.pos.z - .4*(1 - k)); return; }
     let d = TL.yaw - TL.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); TL.camYaw += d*Math.min(1, dt*(TL.speed > .3 ? 1.6 : 0));
     // Kamera-Joystick: rundherum umschauen (links/rechts) und höher/tiefer; beim Laufen kehrt die Kamera langsam hinter das Tier zurück
     TL.camOff = (TL.camOff || 0) + CJ.x*2.4*dt; TL.camPitch = Math.max(-.3, Math.min(.7, (TL.camPitch || 0) + CJ.y*1.3*dt)); CJ.t += dt;
     if(CJ.id === null && TL.speed > .3 && CJ.t > 1.2){ TL.camOff *= Math.max(0, 1 - dt*1.2); TL.camPitch *= Math.max(0, 1 - dt*1.2); }
-    const yc = TL.camYaw + TL.camOff, dist = 2.35*Math.cos(TL.camPitch*.8);
-    const tgt = new T.Vector3(TL.pos.x, TL.pos.y*.6 + .4, TL.pos.z); const want = new T.Vector3(tgt.x - Math.sin(yc)*dist, 1.2 + TL.pos.y*.4 + TL.camPitch*2.0, tgt.z - Math.cos(yc)*dist);
+    const yc = TL.camYaw + TL.camOff, dist = 2.35*CS*Math.cos(TL.camPitch*.8);
+    const tgt = new T.Vector3(TL.pos.x, TL.pos.y*.6 + .4*CS, TL.pos.z); const want = new T.Vector3(tgt.x - Math.sin(yc)*dist, 1.2*CS + TL.pos.y*.4 + TL.camPitch*2.0*CS, tgt.z - Math.cos(yc)*dist);
     want.x = Math.max(-5.7, Math.min(5.7, want.x)); want.z = Math.max(-5.7, Math.min(5.7, want.z)); TL.cp.lerp(want, Math.min(1, dt*4)); cam.position.copy(TL.cp); cam.lookAt(tgt); }
   function ball(dt, live){ const b = TL.ball; b.cool -= dt;
     const d = new T.Vector3(b.p.x - TL.pos.x, 0, b.p.z - TL.pos.z), dl = d.length();
     // flüchtet langsam, wenn das Tier kommt
     if(live && TL.intro >= 1 && dl < 2.4 && dl > .01){ const f = (2.4 - dl)*1.1*dt; b.v.x += d.x/dl*f; b.v.z += d.z/dl*f; }
-    if(live && dl < .5 && TL.pos.y < .5 && b.cool <= 0 && TL.intro >= 1){ b.cool = 1.1; TL.balls++; TL.score += 50; const kx = d.x/(dl || 1), kz = d.z/(dl || 1); b.v.set(kx*3.2 + Math.sin(TL.yaw)*TL.speed*.6, 0, kz*3.2 + Math.cos(TL.yaw)*TL.speed*.6);
+    if(live && dl < .5*SZ && TL.pos.y < .5*SZ && b.cool <= 0 && TL.intro >= 1){ b.cool = 1.1; TL.balls++; TL.score += 50; const kx = d.x/(dl || 1), kz = d.z/(dl || 1); b.v.set(kx*3.2 + Math.sin(TL.yaw)*TL.speed*.6, 0, kz*3.2 + Math.cos(TL.yaw)*TL.speed*.6);
       C.sfx.catch(); TL.squint = 1.2; TL.jawT = .6; opt.voice ? opt.voice(C, 'freu') : C.sfx.meow(1.2); C.toast(`${opt.ballName || 'Wollknäuel'}! ${TL.balls}/${opt.ballGoal || 5}`, 800); burst(b.p, 0xffe9a0, 14); }
     b.v.multiplyScalar(Math.max(0, 1 - dt*1.1)); const sp = Math.hypot(b.v.x, b.v.z); if(sp > 3.5){ b.v.x *= 3.5/sp; b.v.z *= 3.5/sp; }
-    b.p.x += b.v.x*dt; b.p.z += b.v.z*dt; const q = b.p.clone(); collide(q, .15, 0); if(q.x !== b.p.x) b.v.x *= -.7; if(q.z !== b.p.z) b.v.z *= -.7; b.p.copy(q); b.p.y = .15;
-    b.m.position.copy(b.p); if(sp > .01){ const ax = new T.Vector3(b.v.z, 0, -b.v.x).normalize(); b.m.rotateOnWorldAxis(ax, sp*dt/.15); }
+    b.p.x += b.v.x*dt; b.p.z += b.v.z*dt; const q = b.p.clone(); collide(q, .15*SZB, 0); if(q.x !== b.p.x) b.v.x *= -.7; if(q.z !== b.p.z) b.v.z *= -.7; b.p.copy(q); b.p.y = .15*SZB;
+    b.m.position.copy(b.p); if(sp > .01){ const ax = new T.Vector3(b.v.z, 0, -b.v.x).normalize(); b.m.rotateOnWorldAxis(ax, sp*dt/(.15*SZB)); }
     b.tail.position.copy(b.p); b.tail.rotation.y = Math.atan2(-b.v.x, -b.v.z) - .4; TL.ballShadow.position.set(b.p.x, .005, b.p.z); }
   function rings(dt, t, live){ const c = new T.Vector3(TL.pos.x, TL.pos.y + TL.height*.55, TL.pos.z);
-    for(const r of TL.rings){ const g = r.g; if(r.done){ if(r.pop < 1){ r.pop = Math.min(1, r.pop + dt*2.2); g.scale.setScalar(1 + r.pop*.6); g.children.forEach(o => { if(o.material) { o.material.transparent = true; o.material.opacity = 1 - r.pop; } }); if(r.pop >= 1) g.visible = false; } continue; }
+    for(const r of TL.rings){ const g = r.g; if(r.done){ if(r.pop < 1){ r.pop = Math.min(1, r.pop + dt*2.2); g.scale.setScalar(SZ*(1 + r.pop*.6)); g.children.forEach(o => { if(o.material) { o.material.transparent = true; o.material.opacity = 1 - r.pop; } }); if(r.pop >= 1) g.visible = false; } continue; }
       g.children.forEach(o => { if(o.isSprite) o.material.opacity = .5 + .5*Math.sin(t*4 + o.userData.ph); });
       const loc = g.worldToLocal(W.localToWorld(c.clone())); const side = Math.sign(loc.z) || 1;
       if(live && r.side && side !== r.side && Math.hypot(loc.x, loc.y) < .44 && Math.abs(loc.z) < .6){ r.done = true; TL.score += 100; C.sfx.bell(880, .12); C.sfx.bell(1320, .1, .1); C.sfx.bell(1760, .08, .2); burst(g.position, 0xffd35a, 26);
