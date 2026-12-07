@@ -2,7 +2,7 @@
 // Kamera-AR: Start auf der Karte; verliert die Kamera die Karte, fliegt er per Lagesensor weiter durch den Raum (Handy + iPad).
 // Raum-Modus (Android/WebXR): Karte auf dem Tisch antippen, dann frei im Raum fliegen.
 // Ohne Kamera: Ansicht aus Pilotensicht am Rand des Flugfelds.
-import { startFamily } from '../core3d.js?v=5';
+import { startFamily } from '../core3d.js?v=6';
 const A = await (await fetch('assets.json?v=3')).json();
 const IW = 1152;
 let T, S = {}, C;
@@ -85,45 +85,48 @@ const game = {
     const fa = b('fahne'); S.fahneTex = ctx.tex('fahne.png?v=3'); S.fahneSize = [fa.w, fa.h];
     S.printPos = px(sg.cx - 35, sg.cy + 15);   // Rumpfmitte
     // 3D-Segler (eigenes Modell: weiß, rote Randbögen, Krone am Seitenleitwerk)
-    S.plane = buildPlane(PT); S.plane.visible = false; root.add(S.plane);
+    // Flugwelt: alles, was fliegt oder zur Piste gehört, hängt an FG. Ohne Kamera deckungsgleich mit der Karte; in AR wird FG weit vor den Piloten gelegt
+    // und auf Raumgröße vergrößert (arPlace) – die Karte selbst bleibt, wo sie liegt.
+    const FG = new T.Group(); S.FG = FG; root.add(FG);
+    S.plane = buildPlane(PT); S.plane.visible = false; FG.add(S.plane);
     // Schleppbanner (verformbar)
-    const bg = new T.PlaneGeometry(fa.w*PSC, fa.h*PSC, 16, 1); S.banner = new T.Mesh(bg, new T.MeshBasicMaterial({ map: S.fahneTex, transparent: true, side: T.FrontSide, depthWrite: false }));
+    const bg = new T.PlaneGeometry(fa.w*PSC*(ctx.ar ? ARP : 1), fa.h*PSC*(ctx.ar ? ARP : 1), 16, 1); S.banner = new T.Mesh(bg, new T.MeshBasicMaterial({ map: S.fahneTex, transparent: true, side: T.FrontSide, depthWrite: false }));
     const back = S.fahneTex.clone(); back.wrapS = T.RepeatWrapping; back.repeat.x = -1; back.offset.x = 1; back.needsUpdate = true;
     S.banner.add(new T.Mesh(bg, new T.MeshBasicMaterial({ map: back, transparent: true, side: T.BackSide, depthWrite: false })));
-    S.banner.frustumCulled = false; S.banner.children[0].frustumCulled = false; S.banner.visible = false; root.add(S.banner); S.trail = [];
+    S.banner.frustumCulled = false; S.banner.children[0].frustumCulled = false; S.banner.visible = false; FG.add(S.banner); S.trail = [];
     // Thermik, Ringe, Ziele
-    S.glow = (col, s) => { const g = new T.Sprite(new T.SpriteMaterial({ map: ctx.glowTex, color: col, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); g.scale.setScalar(s); root.add(g); return g; };
+    S.glow = (col, s) => { const g = new T.Sprite(new T.SpriteMaterial({ map: ctx.glowTex, color: col, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); g.scale.setScalar(s); FG.add(g); return g; };
     S.therm = []; S.rings = []; S.fx = []; S.gifts = [];
     // Abwurfziele: riesige Zielscheiben weit draußen auf dem Schneefeld (wechseln nach jedem Treffer)
     S.houses = [[-17, 15], [0, 22], [17, 14], [-22, 3], [22, 1], [-11, 21], [12, 21]].map(([x, y]) => ({ x, y, z: 0 }));
     S.beacon = new T.Mesh(new T.CylinderGeometry(.035, .035, 1.6, 16, 1, true), new T.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: .35, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
-    S.beacon.rotation.x = Math.PI/2; S.beacon.visible = false; root.add(S.beacon);
+    S.beacon.rotation.x = Math.PI/2; S.beacon.visible = false; FG.add(S.beacon);
     // Abwurfziel deutlich: goldene Zielscheibe am Boden (innen = Treffer, Ring = knapp), dicke Lichtsäule, großes Geschenk-Symbol oben
     const add = (m) => { m.material.transparent = true; m.material.depthWrite = false; return m; };
-    S.tgt = new T.Group(); S.tgt.visible = false; root.add(S.tgt);
+    S.tgt = new T.Group(); S.tgt.visible = false; FG.add(S.tgt);
     // Zielscheibe: 5 Ringe rot/weiß, gelbe Mitte; Radien = Wertungszonen
     const ringCol = [0xffd34d, 0xd8202a, 0xffffff, 0xd8202a, 0xffffff];
     ZONES.forEach((r, i) => { const r0 = i ? ZONES[i - 1] : 0; const m = add(new T.Mesh(r0 ? new T.RingGeometry(r0, r, 72) : new T.CircleGeometry(r, 72), new T.MeshBasicMaterial({ color: ringCol[i], opacity: .92 }))); m.position.z = .006 + i*.0005; S.tgt.add(m); });
     const edge = add(new T.Mesh(new T.RingGeometry(ZONES[4], ZONES[4] + .12, 96), new T.MeshBasicMaterial({ color: 0x1a1a1a, opacity: .9 }))); edge.position.z = .009; S.tgt.add(edge);
     S.tgtIn = add(new T.Mesh(new T.CircleGeometry(ZONES[0], 48), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .0, blending: T.AdditiveBlending }))); S.tgtIn.position.z = .012; S.tgt.add(S.tgtIn);
     // Landepunkt-Vorhersage: zeigt am Boden, wo das Geschenk aufkäme, wenn du JETZT wirfst
-    S.pred = add(new T.Mesh(new T.RingGeometry(.25, .38, 32), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); S.pred.visible = false; root.add(S.pred);
+    S.pred = add(new T.Mesh(new T.RingGeometry(.25, .38, 32), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); S.pred.visible = false; FG.add(S.pred);
     S.predDot = add(new T.Mesh(new T.CircleGeometry(.12, 16), new T.MeshBasicMaterial({ color: 0xffffff, opacity: .9 }))); S.pred.add(S.predDot);
     const k = A.kranz; S.kranz = px(k[0], k[1]); S.kranzR = A.kranzR/IW;
     S.target = new T.Mesh(new T.RingGeometry(S.kranzR*.9, S.kranzR*1.1, 48), new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: .0, blending: T.AdditiveBlending, depthWrite: false }));
-    S.target.position.set(S.kranz.x, S.kranz.y, .003); root.add(S.target);
+    S.target.position.set(S.kranz.x, S.kranz.y, .003); FG.add(S.target);
     // Schatten (weich, wird mit der Höhe größer und blasser)
     const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sx = sc.getContext('2d'); const sgr = sx.createRadialGradient(64, 64, 4, 64, 64, 64); sgr.addColorStop(0, 'rgba(0,0,0,.75)'); sgr.addColorStop(.6, 'rgba(0,0,0,.35)'); sgr.addColorStop(1, 'rgba(0,0,0,0)'); sx.fillStyle = sgr; sx.fillRect(0, 0, 128, 128);
-    S.shadow = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: new T.CanvasTexture(sc), transparent: true, depthWrite: false })); S.shadow.position.z = .004; S.shadow.visible = false; root.add(S.shadow);
+    S.shadow = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: new T.CanvasTexture(sc), transparent: true, depthWrite: false })); S.shadow.position.z = .004; S.shadow.visible = false; FG.add(S.shadow);
     // Landebahn durch den Kranz (in Längsrichtung), Mittellinie, Schwellen, Randfeuer
     const rc = document.createElement('canvas'); rc.width = 128; rc.height = 1024; const rx = rc.getContext('2d'); rx.fillStyle = '#e9eef6'; rx.fillRect(0, 0, 128, 1024);
     rx.fillStyle = '#b9c4d6'; rx.fillRect(0, 0, 8, 1024); rx.fillRect(120, 0, 8, 1024); rx.fillStyle = '#c8202a'; for(let y = 30; y < 1000; y += 70) rx.fillRect(60, y, 8, 36);
     for(const y0 of [6, 990]) for(let x = 14; x < 114; x += 14) rx.fillRect(x, y0, 8, 28);
     const RL = 8, RW = .9; S.RL = RL; S.runway = new T.Mesh(new T.PlaneGeometry(RW, RL), new T.MeshBasicMaterial({ map: new T.CanvasTexture(rc), transparent: true, opacity: .9, depthWrite: false }));
-    S.runway.rotation.z = Math.PI/2; S.runway.position.set(S.kranz.x, S.kranz.y, .002); root.add(S.runway);
+    S.runway.rotation.z = Math.PI/2; S.runway.position.set(S.kranz.x, S.kranz.y, .002); FG.add(S.runway);
     S.rwLights = []; for(let i = 0; i <= 12; i++) for(const side of [1, -1]){ const l = S.glow(i === 0 || i === 12 ? 0x60ff80 : 0xffd27a, .09); l.position.set(S.kranz.x - RL/2 + i*RL/12, S.kranz.y + side*(RW/2 + .03), .02); l.userData.i = i; S.rwLights.push(l); }
     // Große Landepiste für die Ziellandung, weit draußen quer vor dem Piloten (wie am Modellflugplatz)
-    S.bigRW = { x: 0, y: 4.2, L: 24, W: 2.2, Z: 1.2 }; /* maßstäblich: Piste ~90 m × 10 m, Pilot ~20 m neben der Mittellinie */ S.bigRWg = new T.Group(); S.bigRWg.visible = false; root.add(S.bigRWg);
+    S.bigRW = { x: 0, y: 4.2, L: 24, W: 2.2, Z: 1.2 }; /* maßstäblich: Piste ~90 m × 10 m, Pilot ~20 m neben der Mittellinie */ S.bigRWg = new T.Group(); S.bigRWg.visible = false; FG.add(S.bigRWg);
     { const R = S.bigRW, c2 = document.createElement('canvas'); c2.width = 2048; c2.height = 256; const x2 = c2.getContext('2d');
       x2.fillStyle = '#4c5866'; x2.fillRect(0, 0, 2048, 256); x2.fillStyle = '#eef2f8'; x2.fillRect(0, 10, 2048, 8); x2.fillRect(0, 238, 2048, 8);
       for(let i = 40; i < 2008; i += 90) x2.fillRect(i, 122, 48, 12);
@@ -151,8 +154,10 @@ const game = {
     clearObjs(); resetFlight(false); if(mode === 'landung'){ approachStart(); } else groundStart();
     if(mode === 'rund'){ makeThermals(); makeRings(); ctx.hint(modeText() + ' Dein Flugzeug steht auf der Piste: Gas langsam hoch, bei genug Fahrt Höhe ziehen. Dann durch die goldenen Ringe – Thermik (Funkeln) trägt dich nach oben!', 8000); }
     if(mode === 'post'){ makeThermals(); nextHouse(); ctx.hint('Erst starten: Gas hoch, bei genug Fahrt Höhe ziehen. Weit draußen liegt eine riesige Zielscheibe im Schnee (der Pfeil am Rand zeigt die Richtung). Der weiße Kreis zeigt, wo dein Geschenk landet – wird er GRÜN, drück 🎁! Die Mitte gibt die meisten Punkte.', 9500); }
-    S.bigRWg.visible = mode === 'landung';
-    S.runway.visible = mode !== 'landung'; S.rwLights.forEach(l => { if(l.parent !== S.bigRWg) l.visible = mode !== 'landung'; });
+    if(ctx.ar) arPlace();
+    const big = mode === 'landung' || ctx.ar;   // in AR startet und landet man immer auf der großen Piste weit draußen
+    S.bigRWg.visible = big;
+    S.runway.visible = !big; S.rwLights.forEach(l => { if(l.parent !== S.bigRWg) l.visible = !big; });
     if(mode === 'landung'){ S.target.position.set(S.bigRW.x, S.bigRW.y, .012); S.target.scale.setScalar(S.bigRW.Z/S.kranzR); }
     else { S.target.position.set(S.kranz.x, S.kranz.y, .003); S.target.scale.setScalar(1); }
     sticks(true); hud();
@@ -280,28 +285,29 @@ function buildF18(){ // F/A-18: grauer Jet, gepfeilte Flügel, zwei schräge Sei
   const rG = new T.Group(); rG.position.set(-.26, 0, .01); g.add(rG); g.userData.rudder = rG;
   const eG = new T.Group(); eG.position.set(-.24, 0, -.006); g.add(eG); g.userData.elev = eG;
   g.scale.setScalar(PSC); lights(g, .2, .3); return g; }
-function buildPlane(t){ const g = t === 'extra' ? buildExtra() : t === 'cub' ? buildCub() : t === 'f18' ? buildF18() : buildGlider(); gearUp(g); return g; }
+const ARP = 2.8;   // AR: Flugzeug (und Banner) im Raum größer, damit man es weit draußen gut erkennt
+function buildPlane(t){ const g = t === 'extra' ? buildExtra() : t === 'cub' ? buildCub() : t === 'f18' ? buildF18() : buildGlider(); if(C && C.ar) g.scale.multiplyScalar(ARP); gearUp(g); return g; }
 // Fahrwerk: tiefsten Punkt (ohne Propeller/Lichter) je Nicklage messen; Standlage = Lage mit kleinster Höhe (Haupt- und Spornrad berühren beide den Boden)
 function gearUp(g){ const h = p => { g.rotation.set(0, -p, 0); g.updateMatrixWorld(true); const b = new T.Box3();
     g.traverse(o => { if(!o.isMesh) return; let q = o; while(q && q !== g){ if(q === g.userData.prop) return; q = q.parent; } b.expandByObject(o); }); return -b.min.z; };
   let gp = 0, best = h(0); for(let p = .01; p <= .4; p += .01){ const v = h(p); if(v < best - 1e-6){ best = v; gp = p; } }
   const bb = new T.Box3(); g.rotation.set(0, 0, 0); g.updateMatrixWorld(true); g.traverse(o => { if(o.isMesh) bb.expandByObject(o); }); g.userData.span = bb.max.y - bb.min.y; g.userData.gp = gp; g.userData.gh1 = best + .002; g.userData.gh0 = h(0) + .002; g.rotation.set(0, 0, 0); g.updateMatrixWorld(true); }
 function setPlane(t){ PT = t; P = PLANES[t]; try{ localStorage.setItem('mamfam_papa_plane', t); }catch(e){}
-  if(S.plane){ const vis = S.plane.visible; S.plane.parent && S.plane.parent.remove(S.plane); S.plane = buildPlane(t); S.plane.visible = vis; C.root.add(S.plane); } }
+  if(S.plane){ const vis = S.plane.visible; S.plane.parent && S.plane.parent.remove(S.plane); S.plane = buildPlane(t); S.plane.visible = vis; S.FG.add(S.plane); } }
 function resetFlight(first){ S.pos = new T.Vector3(S.printPos.x, S.printPos.y, .01); S.yaw = 0.12; S.pitch = .1; S.roll = 0; S.v = 0; S.landed = 0; setQ();
   S.print.visible = true; S.print.material.opacity = 1; S.platz.visible = false; S.plane.visible = false; S.banner.visible = false; S.trail = []; if(first){ S.print.visible = false; } }
 function approachStart(){ // Queranflug weit draußen, dann selbst in den Endanflug auf die große Piste eindrehen
-  const end = Math.random() < .5 ? 1 : -1, side = Math.random() < .5 ? 1 : -1, R = S.bigRW;
+  const end = Math.random() < .5 ? 1 : -1, side = C.ar ? 1 : Math.random() < .5 ? 1 : -1, R = S.bigRW;   // AR: Gegenanflug hinter der Piste, nie neben dem Piloten
   S.pos.set(R.x + end*(R.L/2 + 9), R.y + side*7, 2.6); S.yaw = side > 0 ? -Math.PI/2 : Math.PI/2; S.pitch = -.06; S.roll = 0; S.v = P.vapp; setQ();
   K.thr = .35; thrY = .3; setThrKnob(); S.thr0 = K.thr; S.phase = 'hold';
   S.print.visible = false; S.platz.visible = true; S.plane.visible = true; S.banner.visible = P.banner; S.trail = []; S.target.material.opacity = .8;
   C.hint('Das Flugzeug wartet im Queranflug – sobald du einen Knüppel bewegst, geht es los. In Ruhe auf die Achse der großen Piste eindrehen, dann Endanflug – mit Gas die Höhe halten, über dem goldenen Aufsetzpunkt Gas raus und aufsetzen.', 6000); }
 window.__papaS = S;   // nur zur Fehlersuche im Browser
-function groundStart(){ // Flugzeug steht am Anfang der Kartenpiste, Gas zu – starten tut der Pilot selbst
-  const k = S.kranz; S.rotHint = 0; S.pos.set(k.x - S.RL/2 + .5, k.y, S.plane.userData.gh1); S.yaw = 0; S.pitch = S.plane.userData.gp; S.roll = 0; S.v = 0; setQ(); S.phase = 'ground';
+function groundStart(){ // Flugzeug steht am Anfang der Kartenpiste (AR: der großen Piste weit draußen), Gas zu – starten tut der Pilot selbst
+  const k = S.kranz, R = S.bigRW; S.rotHint = 0; if(C.ar) S.pos.set(R.x - R.L*.3, R.y, S.plane.userData.gh1); else S.pos.set(k.x - S.RL/2 + .5, k.y, S.plane.userData.gh1); S.yaw = 0; S.pitch = S.plane.userData.gp; S.roll = 0; S.v = 0; setQ(); S.phase = 'ground';
   K.thr = 0; thrY = 1; setThrKnob();
   S.print.visible = false; S.platz.visible = true; S.plane.visible = true; S.banner.visible = false; S.trail = [];
-  C.hint('Dein Flugzeug steht startbereit auf der Piste. Gas langsam hochschieben, mit dem Seitenruder geradeaus rollen und bei genug Fahrt Höhe ziehen – dann hebt es ab.', 7000); }
+  C.hint((C.ar ? 'Dein Flugzeug ist von der Karte auf die große Piste weit vor dir gerollt (Pfeil am Rand zeigt hin). ' : '') + 'Dein Flugzeug steht startbereit auf der Piste. Gas langsam hochschieben, mit dem Seitenruder geradeaus rollen und bei genug Fahrt Höhe ziehen – dann hebt es ab.', 7000); }
 function groundRoll(dt){ // Rollen am Boden: Gas, Rollreibung, Seitenruder lenkt; Abheben erst mit Fahrt UND gezogenem Höhenruder
   S.v += (K.thr*P.thr*.35 - P.drag*S.v*S.v*1.5 - (S.v > 0 ? P.thr*.05 : 0))*dt;   // am Boden sanfter beschleunigen (Rollwiderstand) S.v = Math.max(0, Math.min(P.vmax, S.v));
   S.yaw -= K.rud*1.3*Math.min(1, S.v/.5)*dt; const tl = Math.max(0, Math.min(1, 1 - S.v/(P.vs*1.15))); S.pitch = S.plane.userData.gp*tl; S.roll = 0; setQ();   // Spornradler: Schwanz hebt sich mit der Fahrt
@@ -340,7 +346,7 @@ function fly(dt){
   if(S.pos.z > CEIL) vel.z = Math.min(vel.z, -.2);
   S.pos.addScaledVector(vel, dt);
   // Boden
-  if(S.pos.z <= S.plane.userData.gh0){ const vz = vel.z, onCard = Math.abs(S.pos.x) < .55 && Math.abs(S.pos.y) < .8;
+  if(S.pos.z <= S.plane.userData.gh0){ const vz = vel.z, onCard = C.ar ? Math.abs(S.pos.x - S.bigRW.x) < S.bigRW.L/2 && Math.abs(S.pos.y - S.bigRW.y) < S.bigRW.W/2 + .3 : Math.abs(S.pos.x) < .55 && Math.abs(S.pos.y) < .8;
     if(vz > -.8 && S.up.z > .85 && S.v < P.vland && F.z > -.35){ landing(onCard); } else crash(); }
 }
 function lift(p){ let l = 0; for(const th of S.therm){ const d = Math.hypot(p.x - th.x, p.y - th.y); if(d < th.r) l += th.s*(1 - d/th.r)*(p.z < 12 ? 1 : .3); } return l; }
@@ -348,13 +354,13 @@ function landing(onCard){ S.phase = 'landed'; S.landT = 2.2; S.roll = 0; S.yaw =
   if(S.mode === 'landung'){ S.tries++; const R = S.bigRW, d = Math.hypot(S.pos.x - R.x, S.pos.y - R.y), onRW = Math.abs(S.pos.x - R.x) < R.L/2 + .3 && Math.abs(S.pos.y - R.y) < R.W/2 + .35;
     const pts = !onRW ? 0 : d < R.Z ? 100 : Math.max(10, Math.round(100 - (d - R.Z)*8));
     S.score += pts; C.toast(pts >= 100 ? 'Volltreffer im Aufsetzpunkt! +100' : pts > 0 ? 'Gelandet! +' + pts : 'Neben der Piste gelandet', 1400); if(pts >= 100) C.sfx.win(); else C.sfx.catch(); burst(S.pos, pts >= 100 ? 30 : 10); }
-  else { C.toast(onCard ? 'Schöne Landung auf der Karte! ✈️' : 'Sauber gelandet!', 1300); if(onCard){ S.score += 25; C.sfx.catch(); } }
+  else { C.toast(onCard ? (C.ar ? 'Schöne Landung auf der Piste! ✈️' : 'Schöne Landung auf der Karte! ✈️') : 'Sauber gelandet!', 1300); if(onCard){ S.score += 25; C.sfx.catch(); } }
   hud(); }
 function crash(){ S.phase = 'crash'; S.crashT = 1.6; S.v = 0; S.pos.z = .03; C.sfx.noise(.5, .35, 300); C.toast('Bruchlandung! 💥', 900); burst(S.pos, 18, 0xffffff); S.plane.rotation.y += .6;
   if(S.mode === 'landung') S.tries++; hud(); }
 // Leuchtpunkt um das Flugzeug, wenn es weit weg und klein ist (bleibt auf dem Bildschirm etwa gleich groß)
 function mark(){ if(!S.mark){ S.mark = S.glow(0xfff1c4, .3); } const m = S.mark, cam = C.camera; if(!cam || !S.plane.visible || S.phase === 'crash'){ m.visible = false; return; }
-  const d = C.root.worldToLocal(cam.getWorldPosition(new T.Vector3())).distanceTo(S.pos); m.visible = d > 5; m.position.copy(S.pos); m.scale.setScalar(d*.05); m.material.opacity = Math.min(.55, (d - 5)/10); }
+  const d = S.FG.worldToLocal(cam.getWorldPosition(new T.Vector3())).distanceTo(S.pos); m.visible = d > 5; m.position.copy(S.pos); m.scale.setScalar(d*.05); m.material.opacity = Math.min(.55, (d - 5)/10); }
 function shadow(){ const sh = S.shadow; sh.visible = S.plane.visible && S.pos.z < 14; if(!sh.visible) return; const h = Math.max(0, S.pos.z);
   sh.position.x = S.pos.x + h*.15; sh.position.y = S.pos.y + h*.1; sh.rotation.z = S.yaw; const sp = S.plane.userData.span || .36; sh.scale.set(sp*1.05 + h*.05, sp + h*.05, 1); sh.material.opacity = Math.max(.15, 1 - h/6); }
 function rwBlink(){ S.rwLights.forEach(l => { const k = ((S.t || 0)*2.2 - l.userData.i/6) % 1; l.material.opacity = .55 + (k < .12 ? .45 : 0); }); }
@@ -362,8 +368,8 @@ function pose(){ shadow(); rwBlink(); mark(); const p = S.plane; p.position.copy
   const night = p.userData.lights; const bl = (S.t*1.3) % 1 < .12; night[2].material.opacity = bl ? 1 : .15;
   if(p.userData.prop) p.userData.prop.rotation.x += (S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold' ? 4 + K.thr*60 : 0)*.016;
   if(p.userData.ab) p.userData.ab.forEach(a => { const k = S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold' ? K.thr : 0; a.scale.setScalar(.03 + k*.09*(0.85 + Math.random()*.3)); a.material.opacity = .3 + k*.7; }); }
-function banner(dt){ if(!S.banner.visible) return; S.trail.unshift(S.pos.clone().addScaledVector(fwd(), -.2)); if(S.trail.length > 90) S.trail.pop();
-  const pos = S.banner.geometry.attributes.position, n = 17, L = S.fahneSize[0]*PSC, H = S.fahneSize[1]*PSC;
+function banner(dt){ if(!S.banner.visible) return; S.trail.unshift(S.pos.clone().addScaledVector(fwd(), -.2*(C.ar ? ARP : 1))); if(S.trail.length > 90) S.trail.pop();
+  const pos = S.banner.geometry.attributes.position, n = 17, L = S.fahneSize[0]*PSC*(C.ar ? ARP : 1), H = S.fahneSize[1]*PSC*(C.ar ? ARP : 1);
   // Bannerkante entlang der Spur (Abstand je Spalte), Höhe senkrecht nach unten
   let acc = 0, ti = 0; const pts = [S.trail[0]]; for(let i = 1; i < S.trail.length && pts.length < n; i++){ acc += S.trail[i].distanceTo(S.trail[i - 1]); if(acc >= L/(n - 1)){ pts.push(S.trail[i]); acc = 0; } }
   while(pts.length < n) pts.push(pts[pts.length - 1].clone().addScaledVector(fwd(), -L/(n - 1)));
@@ -376,10 +382,10 @@ function thermals(dt){ for(const th of S.therm) for(const g of th.parts){ const 
 function makeRings(){ S.rings = []; S.ringIdx = 0; let a = .6;
   for(let i = 0; i < 10; i++){ a += .9 + Math.random()*.7; const r = 5 + Math.random()*9, z = 1.2 + Math.random()*3.5; const m = new T.Mesh(new T.TorusGeometry(.6, .05, 12, 40), new T.MeshStandardMaterial({ color: 0x2f7d4a, emissive: 0xffd166, emissiveIntensity: .25, roughness: .5 }));
     for(let b = 0; b < 8; b++){ const bow = new T.Mesh(new T.SphereGeometry(.07, 8, 6), new T.MeshStandardMaterial({ color: b % 2 ? 0xd4a83a : 0xc81e2c, emissive: b % 2 ? 0x664400 : 0x440000 })); bow.position.set(Math.cos(b/8*Math.PI*2)*.6, Math.sin(b/8*Math.PI*2)*.6, 0); m.add(bow); }
-    m.position.set(Math.cos(a)*r, Math.sin(a)*r, z); m.rotation.order = 'ZXY'; m.rotation.set(Math.PI/2, 0, a + Math.PI/2); m.visible = i === 0; C.root.add(m); S.rings.push(m); } S.ringT0 = 0; }
+    m.position.set(Math.cos(a)*r, Math.sin(a)*r, z); m.rotation.order = 'ZXY'; m.rotation.set(Math.PI/2, 0, a + Math.PI/2); m.visible = i === 0; S.FG.add(m); S.rings.push(m); } S.ringT0 = 0; }
 function rings(dt, t){ if(S.mode !== 'rund' || S.ringIdx >= S.rings.length) return; const m = S.rings[S.ringIdx]; m.visible = true; m.scale.setScalar(1 + Math.sin(t*4)*.04);
   // Durchflug: Abstand zur Ringebene klein und innerhalb des Rings
-  const loc = m.worldToLocal(C.root.localToWorld(S.pos.clone())); if(Math.abs(loc.z) < .25 && Math.hypot(loc.x, loc.y) < .58){
+  const loc = m.worldToLocal(S.FG.localToWorld(S.pos.clone())); if(Math.abs(loc.z) < .25 && Math.hypot(loc.x, loc.y) < .58){
     S.ringIdx++; S.score += 100; C.sfx.win(); C.toast('Ring ' + S.ringIdx + '/10 ✨', 700); burst(m.position, 24); m.visible = false; hud(); } }
 function nextHouse(){ let h; do { h = S.houses[Math.floor(Math.random()*S.houses.length)]; } while(S.houses.length > 1 && h === S.house); S.house = h;
   S.beacon.visible = false; S.tgt.visible = true; S.tgt.position.set(h.x, h.y, 0); }
@@ -393,16 +399,16 @@ function predict(){ const on = S.mode === 'post' && S.phase === 'fly' && S.gifts
   const col = d < HIT ? 0x5cff7a : d < NEAR ? 0xffd166 : 0xffffff; S.pred.material.color.setHex(col); S.predDot.material.color.setHex(col); S.pred.scale.setScalar(d < HIT ? 1.4 : 1);
   S.predIn = d < HIT; document.getElementById('gift').classList.toggle('jetzt', d < HIT); }
 // Pfeil am Bildschirmrand zeigt zum Ziel, wenn es nicht im Bild ist
-function arrow(){ const el = document.getElementById('tgtArrow'); const tp = !C.running || !S.plane.visible ? null : S.mode === 'post' && S.house ? new T.Vector3(S.house.x, S.house.y, S.house.z || 0) : S.mode === 'landung' && (S.phase === 'fly' || S.phase === 'hold') ? homeRW() : null;
+function arrow(){ const el = document.getElementById('tgtArrow'); const tp = !C.running || !S.plane.visible ? null : S.mode === 'post' && S.house ? new T.Vector3(S.house.x, S.house.y, S.house.z || 0) : (S.mode === 'landung' && (S.phase === 'fly' || S.phase === 'hold')) || (C.ar && (S.phase === 'ground' || S.phase === 'landed')) ? (S.phase === 'ground' || S.phase === 'landed' ? S.pos.clone() : homeRW()) : null;
   if(!tp){ el.style.display = 'none'; return; }
-  const w = C.root.localToWorld(tp), q = w.clone().project(C.camera); const behind = q.z > 1;
+  const w = S.FG.localToWorld(tp), q = w.clone().project(C.camera); const behind = q.z > 1;
   let x = q.x, y = q.y; if(behind){ x = -x; y = -y; } const off = behind || Math.abs(x) > .85 || Math.abs(y) > .85;
-  const dist = Math.round(C.root.localToWorld(S.pos.clone()).distanceTo(w)*10)/10;
+  const dist = Math.round(S.FG.localToWorld(S.pos.clone()).distanceTo(w)*10)/10;
   if(!off){ el.style.display = 'none'; return; } const a = Math.atan2(-y, x), r = Math.min(innerWidth, innerHeight)*.38;
   el.style.display = 'block'; el.style.left = (innerWidth/2 + Math.cos(a)*r - 28) + 'px'; el.style.top = (innerHeight/2 + Math.sin(a)*r - 28) + 'px'; el.querySelector('i').style.transform = `rotate(${a}rad)`; }
 function dropGift(){ if(S.mode !== 'post' || S.phase !== 'fly' || S.giftsLeft <= 0) return; S.giftsLeft--; hud();
   const mr = new T.MeshStandardMaterial({ color: 0xc81e2c }), mg = new T.MeshStandardMaterial({ color: 0xd4a83a, emissive: 0x332200 }); const m = new T.Mesh(new T.BoxGeometry(.07, .07, .07), [mr, mr, mr, mr, mg, mg]);
-  m.position.copy(S.pos); m.position.z -= .05; C.root.add(m); S.gifts.push({ m, v: fwd().multiplyScalar(S.v*.8) }); C.sfx.tone(520, .12, 'triangle', .1, 0, 300); }
+  m.position.copy(S.pos); m.position.z -= .05; S.FG.add(m); S.gifts.push({ m, v: fwd().multiplyScalar(S.v*.8) }); C.sfx.tone(520, .12, 'triangle', .1, 0, 300); }
 function gifts(dt){ S.gifts = S.gifts.filter(g => { { const dx = S.house.x - g.m.position.x, dy = S.house.y - g.m.position.y, dd = Math.hypot(dx, dy); if(dd < NEAR*1.6 && dd > .01){ const f = Math.min(3, 1.6/dd)*dt; g.v.x += dx/dd*f*2.2; g.v.y += dy/dd*f*2.2; } }
   g.v.z -= G*.7*dt; g.v.multiplyScalar(Math.pow(.6, dt)); g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += dt*4; g.m.rotation.y += dt*3;
   if(g.m.position.z <= hitHeight(g.m.position.x, g.m.position.y)){ const d = Math.hypot(g.m.position.x - S.house.x, g.m.position.y - S.house.y);
@@ -410,7 +416,7 @@ function gifts(dt){ S.gifts = S.gifts.filter(g => { { const dx = S.house.x - g.m
     if(zi === 0){ S.hits++; S.score += pts; C.sfx.win(); C.toast('Ins Schwarze! 🎯 +' + pts, 900); burst(g.m.position, 30); nextHouse(); }
     else if(zi > 0){ S.hits++; S.score += pts; C.sfx.catch(); C.toast('Getroffen! +' + pts, 800); burst(g.m.position, 14); if(zi <= 2) nextHouse(); }
     else { C.sfx.noise(.25, .1, 2000); C.toast('Daneben – im Schnee gelandet', 700); burst(g.m.position, 6, 0xffffff); }
-    hud(); C.root.remove(g.m); return false; } return true; }); }
+    hud(); g.m.parent && g.m.parent.remove(g.m); return false; } return true; }); }
 function burst(p, n, col = 0xffe08a){ for(let i = 0; i < n; i++){ const s = S.glow(col, .05 + Math.random()*.05); s.position.copy(p); const a = Math.random()*Math.PI*2, b = Math.random()*Math.PI;
   S.fx.push({ m: s, v: new T.Vector3(Math.cos(a)*Math.sin(b), Math.sin(a)*Math.sin(b), Math.cos(b)).multiplyScalar(.6 + Math.random()), life: .9 + Math.random()*.5 }); } }
 function fx(dt){ S.fx = S.fx.filter(f => { f.life -= dt; f.v.z -= 1.2*dt; f.m.position.addScaledVector(f.v, dt); f.m.material.opacity = Math.min(1, f.life*1.5); if(f.life <= 0){ f.m.parent.remove(f.m); return false; } return true; }); }
@@ -421,7 +427,7 @@ let eng = null; function engine(){ const AC = C.sfx.audio(); if(!eng){ const o =
   o.connect(f); o2.connect(f); f.connect(g); g.connect(AC.destination); o.start(); o2.start(); eng = { o, o2, g }; }
   const on = C.running && (S.phase === 'fly' || S.phase === 'ground' || S.phase === 'hold'); const th = on ? K.thr : 0; const k = P.snd === 'j' ? [55, 140, 6, .07] : P.snd === 'k' ? [60, 170, 10, .06] : [90, 260, 16, .05];
   eng.o.frequency.setTargetAtTime(k[0] + th*k[1] + S.v*k[2], AC.currentTime, .1); eng.o2.frequency.setTargetAtTime((k[0] + th*k[1])/2, AC.currentTime, .1); eng.g.gain.setTargetAtTime(th*k[3], AC.currentTime, .15); }
-function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, root = C.root, E = S.cam.pos;
+function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, root = S.FG, E = S.cam.pos;
   const fl = S.plane && S.plane.visible, P0 = fl ? S.pos.clone() : new T.Vector3(0, 0, .3); let want = P0, fov = 60;
   const dP = P0.distanceTo(E); fov = Math.max(16, Math.min(50, 44 - (dP - 3)*2.6));   // Pilot bleibt stehen und zoomt mit dem Auge mit
   // Im Tiefflug (Anflug, Platzrunde) die Piste mit ins Bild nehmen, damit man sie anpeilen kann
@@ -431,8 +437,15 @@ function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, roo
       want = E.clone().add(a.multiplyScalar(.62).add(b.multiplyScalar(.38)).normalize().multiplyScalar(dP)); fov = Math.max(fov, Math.min(80, need)); } }
   S.cam.look.lerp(want, 1 - Math.pow(.0008, dt)); S.cam.fov = (S.cam.fov || fov) + (fov - (S.cam.fov || fov))*(1 - Math.pow(.05, dt));
   cam.position.copy(root.localToWorld(E.clone())); cam.up.set(0, 1, 0); cam.lookAt(root.localToWorld(S.cam.look.clone())); cam.fov = S.cam.fov; cam.updateProjectionMatrix(); }
+// AR: Flugwelt wie im 3D-Modus um den echten Piloten legen – Pilot (Kamera) steht dort, wo er im 3D-Modus steht (seitlich vor der großen Piste),
+// die Piste liegt quer vor ihm, weit weg, alles auf Raumgröße vergrößert (Augenhöhe über dem Tisch = Augenhöhe im 3D-Modus).
+function arPlace(){ const FG = S.FG, root = C.root; root.updateMatrixWorld(true);
+  const cam = root.worldToLocal(C.camera.getWorldPosition(new T.Vector3()));
+  let vx = -cam.x, vy = -cam.y; const l = Math.hypot(vx, vy); if(l < .4){ vx = 0; vy = 1; } else { vx /= l; vy /= l; }   // Blickrichtung über die Karte (Kamera senkrecht darüber: Kartenoberkante)
+  const k = Math.max(2.2, Math.min(3.5, (cam.z || 3.5)*.7)), th = Math.atan2(vy, vx) - Math.PI/2, PIL = new T.Vector3(0, -2.5, 0);   // Pilot steht vor der großen Piste (Mitte ≈ 6,7 Einheiten × Raumfaktor ≈ 2 m weit weg)
+  FG.scale.setScalar(k); FG.rotation.set(0, 0, th); FG.position.set(cam.x, cam.y, 0).sub(PIL.multiplyScalar(k).applyAxisAngle(new T.Vector3(0, 0, 1), th)); FG.updateMatrixWorld(true); S.arK = k; }
 // nächster Punkt der „eigenen“ Piste (Ziellandung: große Piste, sonst Kartenpiste)
-function homeRW(){ if(!S.pos) return null; if(S.mode === 'landung'){ const R = S.bigRW; return new T.Vector3(Math.max(R.x - R.L/2, Math.min(R.x + R.L/2, S.pos.x)), R.y, 0); }
+function homeRW(){ if(!S.pos) return null; if(S.mode === 'landung' || C.ar){ const R = S.bigRW; return new T.Vector3(Math.max(R.x - R.L/2, Math.min(R.x + R.L/2, S.pos.x)), R.y, 0); }
   const k = S.kranz; return new T.Vector3(Math.max(k.x - S.RL/2, Math.min(k.x + S.RL/2, S.pos.x)), k.y, 0); }
 function hud(){ const m = S.mode; if(m === 'rund') C.hud(`✨ <b>${S.ringIdx || 0}</b>/10`, `<b>${S.score}</b>`); if(m === 'post') C.hud(`🎁 <b>${S.giftsLeft}</b>`, `<b>${S.score}</b>`); if(m === 'landung') C.hud(`🎯 Versuch <b>${Math.min(3, S.tries + 1)}</b>/3`, `<b>${S.score}</b>`); }
 function finish(){ if(!C.running) return; sticks(false); C.sfx.win(); const b = C.best(S.mode, S.score);

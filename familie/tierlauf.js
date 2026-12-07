@@ -22,7 +22,10 @@ export function addTierlauf(game, opt){
   game.update = (dt, t, ctx) => { if(inTL(ctx)) updateTL(dt, t, true); else G0.update(dt, t, ctx); };
   game.idle = (dt, t, ctx) => { if(inTL(ctx)) updateTL(dt, t, false); else if(G0.idle) G0.idle(dt, t, ctx); };
   for(const k of ['down', 'move', 'up']) game[k] = (p, ctx) => { if(inTL(ctx)) return; if(G0[k]) G0[k](p, ctx); };
-  if(G0.lost) game.lost = (ctx) => G0.lost(ctx); if(G0.found) game.found = (ctx) => G0.found(ctx);
+  // Karte aus dem Bild: im Parcours läuft das Tier weiter, die Welt dreht sich per Lagesensor mit dem Handy (wie Papas Raumflug)
+  game.lost = (ctx) => { if(inTL(ctx) && TL.stage === 'ar' && ctx.gyroHold && ctx.gyroHold()){ ctx.hint('🐾 Karte ist aus dem Bild – dreh dich mit dem Handy, um dem Tier zu folgen', 3000); return true; } return G0.lost ? G0.lost(ctx) : false; };
+  game.pose = (m, ctx) => { if(inTL(ctx) && TL.stage === 'ar' && ctx.gyroPose) return ctx.gyroPose(m); return G0.pose ? G0.pose(m, ctx) : false; };
+  game.found = (ctx) => { ctx.gyroM0 = null; if(G0.found) G0.found(ctx); };
 
   /* ---------------- Bedienelemente ---------------- */
   const J = { x: 0, y: 0, id: null, keys: {} }, CJ = { x: 0, y: 0, id: null, t: 0 };
@@ -196,8 +199,10 @@ export function addTierlauf(game, opt){
       TL.cam0 = { p: C.camera.position.clone(), q: C.camera.quaternion.clone(), fov: C.camera.fov, bg: C.scene.background }; C.scene.background = new T.Color(0x1a120c); C.camera.fov = 55; C.camera.near = .03; C.camera.far = 60; C.camera.updateProjectionMatrix(); }
     else { C.root.add(W); W.rotation.set(Math.PI/2, 0, 0); W.position.set(0, 0, 0); const unit = st === 'xr' ? (opt.realLen || .45)/.0957 : .5; W.scale.setScalar(unit);
       TL.hidden = C.root.children.filter(o => o !== W && o.visible && !o.isLight); TL.hidden.forEach(o => o.visible = false); }
+    if(st === 'ar'){ W.position.set(0, 0, 0); W.scale.setScalar(.5); }   // klein aus der Karte – wächst danach auf echte Größe (growAR)
+    TL.grow = st === 'ar' ? 0 : 1; TL.g0 = null;
     TL.room.visible = st === 'flat';
-    TL.bounds = st === 'flat' ? { x0: -5.65, x1: 5.65, z0: -5.65, z1: 5.65 } : null; TL.R = st === 'xr' ? 4.2 : 3.1;
+    TL.bounds = st === 'flat' ? { x0: -5.65, x1: 5.65, z0: -5.65, z1: 5.65 } : null; TL.R = st === 'xr' ? 4.2 : st === 'ar' ? 9*SZB : 3.1;
     // Ringe neu (in AR/XR enger und um die Karte verteilt)
     TL.rings.forEach((r, i) => { r.done = false; r.pop = 0; r.g.visible = true; r.g.scale.setScalar(SZ); const p = r.base.clone(); p.y = Math.min(p.y*SZ, 3.85 - .55*SZ); if(st !== 'flat'){ const a = i/8*Math.PI*2 + .3, d = (i%2 ? 2.2 : 1.5)*(st === 'xr' ? 1.25 : .9); p.x = Math.cos(a)*d; p.z = Math.sin(a)*d; r.g.rotation.y = -a; } r.g.position.copy(p); r.side = 0; });
     const b = TL.ball; b.p.set(st === 'flat' ? 1.8 : 1.2, .15, st === 'flat' ? .6 : 1.2); b.v.set(0, 0, 0); b.cool = 0;
@@ -255,11 +260,12 @@ export function addTierlauf(game, opt){
   /* ---------------- Spielschleife ---------------- */
   function updateTL(dt, t, live){
     if(!TL.loaded || !TL.on) return; TL.t += live ? dt : 0;
-    const st = TL.stage; let s = live && TL.intro >= 1 ? stick() : { x: 0, y: 0, l: 0 };
+    const st = TL.stage; let s = live && TL.intro >= 1 && TL.grow >= 1 ? stick() : { x: 0, y: 0, l: 0 };
     // Intro: Tier springt aus der Karte
     if(TL.intro < 1){ TL.intro = Math.min(1, TL.intro + dt/1.1); const k = TL.intro, e = 1 - Math.pow(1 - k, 3);
       TL.pos.lerpVectors(TL.introFrom, TL.introTo, e); TL.pos.y = TL.introFrom.y*(1 - k) + Math.sin(k*Math.PI)*.55*Math.sqrt(SZ); TL.animal.scale.setScalar(.05 + .95*Math.min(1, k*1.6));
-      if(k >= 1){ TL.pos.y = 0; C.sfx.noise(.15, .2, 600); opt.voice ? opt.voice(C, 'ruf') : C.sfx.meow(1.05); TL.jawT = .6; } }
+      if(k >= 1){ TL.pos.y = 0; C.sfx.noise(.15, .2, 600); opt.voice ? opt.voice(C, 'ruf') : C.sfx.meow(1.05); TL.jawT = .6; if(TL.grow < 1){ TL.rings.forEach(r => r.g.visible = false); TL.ball.m.visible = TL.ball.tail.visible = TL.ballShadow.visible = false; } } }
+    else if(TL.grow < 1) growAR(dt);
     // Richtung relativ zur Kamera
     const cam = C.camera; const cp = new T.Vector3().setFromMatrixPosition(cam.matrixWorld), cf = new T.Vector3(0, 0, -1).transformDirection(cam.matrixWorld);
     const a0 = W.worldToLocal(cp.clone()), a1 = W.worldToLocal(cp.clone().add(cf)); let cfx = a1.x - a0.x, cfz = a1.z - a0.z; const cfl = Math.hypot(cfx, cfz) || 1; cfx /= cfl; cfz /= cfl; TL.camDirYaw = Math.atan2(cfx, cfz);
@@ -271,9 +277,9 @@ export function addTierlauf(game, opt){
     else TL.idleT += dt;
     TL.speed += (want*(s.l > .08 ? Math.max(.2, Math.cos(Math.min(1.5, Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - TL.yaw), Math.cos(Math.atan2(dx, dz) - TL.yaw)))))) : 0) - TL.speed)*Math.min(1, dt*(TL.air ? .5 : 4));
     // Springen
-    if(TL.wantJump && !TL.air && TL.intro >= 1 && live){ TL.air = true; TL.vy = 5.2*Math.sqrt(SZ); oneShot('sprung', .3, 1.05, .08); C.sfx.noise(.18, .18, 900); TL.idleT = 0; }
+    if(TL.wantJump && !TL.air && TL.intro >= 1 && TL.grow >= 1 && live){ TL.air = true; TL.vy = 5.2*Math.sqrt(SZ); oneShot('sprung', .3, 1.05, .08); C.sfx.noise(.18, .18, 900); TL.idleT = 0; }
     TL.wantJump = false; if(TL.wantFace && live && TL.intro >= 1){ gesture(); TL.idleT = 0; } TL.wantFace = false;
-    if(TL.intro >= 1){
+    if(TL.intro >= 1 && TL.grow >= 1){
       const sp = TL.speed; TL.pos.x += Math.sin(TL.yaw)*sp*dt; TL.pos.z += Math.cos(TL.yaw)*sp*dt;
       collide(TL.pos, .28*SZ, TL.pos.y);
       const gh = groundAt(TL.pos.x, TL.pos.z, TL.pos.y);
@@ -297,6 +303,25 @@ export function addTierlauf(game, opt){
     if(live) hud();
     if(live && !TL.won && TL.rings.every(r => r.done) && TL.balls >= (opt.ballGoal || 5)) win();
   }
+  // AR: nach dem Sprung aus der Karte läuft das Tier vom Handy weg in den Raum und wächst dabei auf echte Größe (Katze ≈ 40 cm, Tiger 2,6×),
+  // am Ziel dreht es sich zu dir um. Danach liegt die Spielwelt (Ringe, Ball) um diesen Punkt.
+  function growAR(dt){
+    if(!TL.g0){ C.root.updateMatrixWorld(true);
+      const A0 = C.root.worldToLocal(W.localToWorld(TL.pos.clone())), cam = C.root.worldToLocal(C.camera.getWorldPosition(new T.Vector3()));
+      let vx = A0.x - cam.x, vy = A0.y - cam.y; const l = Math.hypot(vx, vy); if(l < .3){ vx = 0; vy = 1; } else { vx /= l; vy /= l; }
+      const lenR = (opt.arLen || 3.6)*(opt.arSize || SZ), D = Math.max(l, 7 + 1.2*lenR);   // Kartenbreiten (≈ 11,5 cm)
+      const A1 = new T.Vector3(cam.x + vx*D, cam.y + vy*D, 0); A0.z = 0;
+      const dl = new T.Vector3(vx, vy, 0).applyQuaternion(W.quaternion.clone().invert()), away = Math.atan2(dl.x, dl.z);
+      TL.g0 = { A0, A1, u0: W.scale.x, u1: lenR/SZ, away, dist: A0.distanceTo(A1) }; TL.yaw0 = TL.yaw; }
+    const g = TL.g0, dur = 2.2; TL.grow = Math.min(1, TL.grow + dt/dur); const k = TL.grow, e = k*k*(3 - 2*k), u = g.u0 + (g.u1 - g.u0)*e;
+    W.scale.setScalar(u); W.position.copy(g.A0).lerp(g.A1, e); TL.pos.set(0, 0, 0); TL.air = false;
+    const turn = (a, b, f) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a))*f;
+    TL.yaw = k < .15 ? turn(TL.yaw0, g.away, k/.15) : k < .8 ? g.away : turn(g.away, g.away + Math.PI, (k - .8)/.2);
+    TL.speed = Math.min(GV.g*1.2, g.dist*6*k*(1 - k)/dur/u)*(k < .8 ? 1 : 0);
+    if(k >= 1){ TL.speed = 0; TL.yaw = g.away + Math.PI; W.position.copy(g.A1); W.scale.setScalar(g.u1);
+      TL.rings.forEach((r, i) => { if(r.done) return; const bb = g.away + (i/7 - .5)*3.6, d = i%2 ? 2.7 : 1.7, a = Math.atan2(Math.cos(bb), Math.sin(bb));   // Fächer hinter dem Tier (vom Handy weg), nie direkt vor der Kamera
+        r.g.position.set(Math.cos(a)*d, Math.min(r.base.y*SZ, 3.85 - .55*SZ), Math.sin(a)*d); r.g.rotation.y = -a; r.g.visible = true; r.side = 0; });
+      TL.ball.p.set(Math.sin(g.away + .9)*2, .15, Math.cos(g.away + .9)*2); TL.ball.m.visible = TL.ball.tail.visible = TL.ballShadow.visible = true; TL.jawT = .6; opt.voice ? opt.voice(C, 'ruf') : C.sfx.meow(1); } }
   function groundAt(x, z, y){ let g = 0; if(TL.stage === 'flat') for(const o of TL.obs){ if(o.round || o.h > 5) continue; if(x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y >= o.h - .12) g = Math.max(g, o.h); } return g; }
   function collide(p, r, y){
     if(TL.stage === 'flat'){ const b = TL.bounds; p.x = Math.max(b.x0 + r, Math.min(b.x1 - r, p.x)); p.z = Math.max(b.z0 + r, Math.min(b.z1 - r, p.z));

@@ -1,8 +1,8 @@
 // Mama – „Für unsere Königin“: Weihnachtskonzert mit der Tigerkönigin und dem Weihnachtsmäuschen.
 // Rhythmusspiel: leuchtende Töne fallen in drei Bahnen auf die Schneebühne – im richtigen Moment antippen,
 // dann erklingt die Melodie auf der Gitarre. Tiger nickt im Takt, das Mäuschen hüpft, Applaus am Ende.
-import { startFamily } from '../core3d.js?v=5';
-import { addTierlauf, addRaumModus } from '../tierlauf.js?v=8';
+import { startFamily } from '../core3d.js?v=6';
+import { addTierlauf, addRaumModus } from '../tierlauf.js?v=9';
 const A = await (await fetch('assets.json?v=1')).json();
 const F = m => 440 * Math.pow(2, (m - 69) / 12);
 // Lieder (gemeinfrei): [MIDI-Ton, Schläge]
@@ -131,7 +131,7 @@ function tigerVoice(C, k){ const AC = C.sfx.audio(), t = AC.currentTime, out = A
   if(k === 'fauch'){ const n = nz(.9), hp = AC.createBiquadFilter(), g = AC.createGain(); hp.type = 'highpass'; hp.frequency.value = 1400; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.4, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + .9);
     n.connect(hp); hp.connect(g); g.connect(out); n.start(t); } }
 const NEU = new URLSearchParams(location.search).has('neu');   // Testfassung v4 (echtes Maul, größerer Tiger) – nur mit ?neu
-addTierlauf(game, { glb: NEU ? '../tiere/tiger_v4.glb?v=1' : '../tiere/tiger.glb?v=3', size: NEU ? 2.6 : 1, gait: NEU ? { w: .302, t: 1.02, g: 2.82 } : { w: .254, t: .84, g: 2.22 }, accent: '#f3d08b', button: '#a3263a', faceIcon: '🐯', furLen: .012, furRep: 680, voice: tigerVoice, gestures: ['miau', 'fauchen', 'strecken', 'putzen', 'sitzen'],
+addTierlauf(game, { glb: NEU ? '../tiere/tiger_v4.glb?v=1' : '../tiere/tiger.glb?v=3', size: NEU ? 2.6 : 1, arSize: 2.6, gait: NEU ? { w: .302, t: 1.02, g: 2.82 } : { w: .254, t: .84, g: 2.22 }, accent: '#f3d08b', button: '#a3263a', faceIcon: '🐯', furLen: .012, furRep: 680, voice: tigerVoice, gestures: ['miau', 'fauchen', 'strecken', 'putzen', 'sitzen'],
   loadText: 'Die Tigerkönigin betritt die Manege …', ballName: 'Ball', ballIcon: '⚽', ballColor: '#e8b020', realLen: .9,
   hint: 'Joystick: laufen (weiter drücken = schneller) · 👁 rechts: umschauen · ⤴ springen · 🐯 brüllen. Spring durch alle 8 Ringe und schnapp dir 5× den Ball!',
   winEmoji: '🐯👑', winTitle: 'Königin der Manege!', winText: 'Kein Ring zu hoch, kein Ball zu schnell – frohe Weihnachten, Mama! 🎄' });
@@ -141,5 +141,5 @@ const ctx = startFamily({ id: 'mama', title: 'Für unsere Königin', sub: 'Frohe
            { id: 'tanne', icon: '🎄', name: 'O Tannenbaum', desc: 'Etwas flotter.' },
            { id: 'jingle', icon: '🔔', name: 'Jingle Bells', desc: 'Schnell und schwungvoll – für Profis!' },
            { id: 'tierlauf', icon: '🐯', name: 'Tiger-Manege', desc: 'Die Tigerin springt aus der Karte: durch 8 goldene Ringe und dem Ball hinterher!' } ],
-  game });
+  game, freeAnchor: true });   // freier Anker: verschwindet die Karte aus dem Bild, läuft der Parcours per Lagesensor weiter
 addRaumModus(ctx, '🏠 Raum-Modus: Tigerin läuft durchs Zimmer');

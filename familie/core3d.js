@@ -141,6 +141,7 @@ export function startFamily(cfg){
     el.addEventListener('pointerup', e => { if(ctx.running && cfg.game.up) cfg.game.up(pick(e, el), ctx); });
   }
   function loop(){ const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
+    if(ctx.mind && camera.far < 2e6){ camera.far = 2e6; camera.updateProjectionMatrix(); }   // MindAR schneidet sonst nach wenigen Metern ab (Flugzeug/Tiere laufen weit in den Raum)
     if(cfg.freeAnchor && ctx.ar){ if(ctx.tracked && ctx.anchor){ root.matrix.copy(ctx.anchor.group.matrix); root.visible = true; } else if(cfg.game.pose){ root.visible = cfg.game.pose(root.matrix, ctx); } root.updateMatrixWorld(true); } ctx.step(dt, t); try{ if(ctx.running){ musicTick(t); cfg.game.update(dt, t, ctx); } else if(cfg.game.idle) cfg.game.idle(dt, t, ctx); }catch(e){ console.error(e); } renderer.render(scene, camera); }
   /* ---------- Ohne Kamera: 3D-Ansicht ---------- */
   let flatOn = false;
@@ -168,6 +169,13 @@ export function startFamily(cfg){
         const c = new Compiler(); await c.compileImageTargets([im], p => $('loadB').style.width = Math.round(p*.8) + '%'); url = URL.createObjectURL(new Blob([await c.exportData()])); }
       $('loadB').style.width = '90%';
       await base(null, true);
+      // Lagesensor: ist die Karte aus dem Bild, dreht sich die Welt mit dem Handy weiter (Raum-Modus ohne WebXR, auch iPhone/iPad)
+      const ori = { q: null }; ctx.ori = ori;
+      addEventListener('deviceorientation', e => { if(e.alpha == null) return; const T3 = THREE, E = new T3.Euler(), q = new T3.Quaternion(), d = Math.PI/180;
+        E.set(e.beta*d, e.alpha*d, -e.gamma*d, 'YXZ'); q.setFromEuler(E); q.multiply(new T3.Quaternion(-Math.sqrt(.5), 0, 0, Math.sqrt(.5)));
+        const o = (screen.orientation && screen.orientation.angle || window.orientation || 0)*d; q.multiply(new T3.Quaternion().setFromAxisAngle(new T3.Vector3(0, 0, 1), -o)); ori.q = q; });
+      ctx.gyroHold = () => { if(!ori.q) return false; ctx.gyroM0 = root.matrix.clone(); ctx.gyroQ0 = ori.q.clone(); return true; };
+      ctx.gyroPose = (m) => { if(!ctx.gyroM0 || !ori.q) return false; const rel = ori.q.clone().invert().multiply(ctx.gyroQ0); m.copy(new THREE.Matrix4().makeRotationFromQuaternion(rel).multiply(ctx.gyroM0)); return true; };
       const { MindARThree } = await import('mindar-image-three');
       $('ar').style.display = 'block';
       const mind = new MindARThree({ container: $('ar'), imageTargetSrc: url, uiScanning: 'no', uiLoading: 'no', uiError: 'no', filterMinCF: .0001, filterBeta: .001 });
@@ -185,7 +193,7 @@ export function startFamily(cfg){
     }catch(e){ console.error(e); $('load').style.display = 'none'; $('ar').style.display = 'none';
       ctx.toast('AR klappt hier nicht', 2500); ctx.hint('(' + String(e && (e.message || e.name) || e).slice(0, 70) + ') – es geht ohne Kamera weiter', 6000); flat(); }
   }
-  $('bAR').onclick = () => { audio(); if(cfg.onARClick) cfg.onARClick(ctx); ar(); };
+  $('bAR').onclick = () => { audio(); try{ if(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); }catch(e){} if(cfg.onARClick) cfg.onARClick(ctx); ar(); };
   // Eigener Renderer (z. B. WebXR-Raum-Modus auf Android)
   ctx.custom = async (setup) => { $('start').style.display = 'none'; await base(null, true);
     const r = await setup(ctx); renderer = r.renderer; scene = r.scene; camera = r.camera; ctx.camera = camera; ctx.scene = scene; ctx.renderer = renderer; ctx.ar = true;

@@ -1,8 +1,8 @@
 // Elli – „Für mein Schwesterherz“: die getigerte Katze unterm Christbaum.
 // Spiele: Kugeln retten (die Katze stupst die gedruckten Kugeln an, festhalten oder auffangen),
 //         Katze streicheln (Schnurr-o-Meter), Kätzchen suchen (lugt hinter Geschenken, Sessel, Fensterbank hervor).
-import { startFamily } from '../core3d.js?v=5';
-import { addTierlauf, addRaumModus } from '../tierlauf.js?v=8';
+import { startFamily } from '../core3d.js?v=6';
+import { addTierlauf, addRaumModus } from '../tierlauf.js?v=9';
 const A = await (await fetch('assets.json?v=1')).json();
 const COL = { rot: 0xc8202a, gold: 0xe0b040, gruen: 0x1f6f66, silber: 0xd8d8e0 };
 const N = (f) => 440 * Math.pow(2, (f - 69) / 12);
@@ -147,5 +147,5 @@ const ctx = startFamily({ id: 'elli', title: 'Für mein Schwesterherz', sub: 'Fr
            { id: 'streicheln', icon: '💕', name: 'Katze streicheln', desc: 'Streicheln, bis das Schnurr-o-Meter voll ist.' },
            { id: 'verstecken', icon: '🐾', name: 'Kätzchen suchen', desc: 'Wo lugt das Kätzchen gerade hervor? Schnell antippen!' },
            { id: 'tierlauf', icon: '🐈', name: 'Katzen-Parcours', desc: 'Die Katze springt aus der Karte: durch 8 Ringe und dem Wollknäuel hinterher!' } ],
-  game });
+  game, freeAnchor: true });   // freier Anker: verschwindet die Karte aus dem Bild, läuft der Parcours per Lagesensor weiter
 addRaumModus(ctx, '🏠 Raum-Modus: Katze läuft durchs Zimmer');
