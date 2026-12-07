@@ -2,7 +2,7 @@
 // Kamera-AR: Start auf der Karte; verliert die Kamera die Karte, fliegt er per Lagesensor weiter durch den Raum (Handy + iPad).
 // Raum-Modus (Android/WebXR): Karte auf dem Tisch antippen, dann frei im Raum fliegen.
 // Ohne Kamera: Ansicht aus Pilotensicht am Rand des Flugfelds.
-import { startFamily } from '../core3d.js?v=6';
+import { startFamily } from '../core3d.js?v=7';
 const A = await (await fetch('assets.json?v=3')).json();
 const IW = 1152;
 let T, S = {}, C;
@@ -87,7 +87,7 @@ const game = {
     // 3D-Segler (eigenes Modell: weiß, rote Randbögen, Krone am Seitenleitwerk)
     // Flugwelt: alles, was fliegt oder zur Piste gehört, hängt an FG. Ohne Kamera deckungsgleich mit der Karte; in AR wird FG weit vor den Piloten gelegt
     // und auf Raumgröße vergrößert (arPlace) – die Karte selbst bleibt, wo sie liegt.
-    const FG = new T.Group(); S.FG = FG; root.add(FG);
+    const LV = new T.Group(); S.LV = LV; root.add(LV); const FG = new T.Group(); S.FG = FG; LV.add(FG);   // LV: Waagrecht-Korrektur in AR (ctx.level)
     S.plane = buildPlane(PT); S.plane.visible = false; FG.add(S.plane);
     // Schleppbanner (verformbar)
     const bg = new T.PlaneGeometry(fa.w*PSC*(ctx.ar ? ARP : 1), fa.h*PSC*(ctx.ar ? ARP : 1), 16, 1); S.banner = new T.Mesh(bg, new T.MeshBasicMaterial({ map: S.fahneTex, transparent: true, side: T.FrontSide, depthWrite: false }));
@@ -172,7 +172,7 @@ const game = {
     else if(S.phase === 'crash'){ S.crashT -= dt; if(S.crashT <= 0){ if(S.mode === 'landung' && S.tries >= 3) return finish(); resetFlight(false); if(S.mode === 'landung') approachStart(); else groundStart(); } }
     else if(S.phase === 'landed'){ S.v *= Math.pow(.15, dt); S.pos.addScaledVector(fwd(), S.v*dt); S.pos.z = S.plane.userData.gh1; S.landT -= dt; if(S.landT <= 0){ if(S.mode === 'landung' && S.tries < 3){ resetFlight(false); approachStart(); } else if(S.mode === 'landung') finish(); else { S.phase = 'ground'; S.v = 0; S.banner.visible = false; S.rotHint = 0; } } }
     pose(); banner(dt); thermals(dt, t); rings(dt, t); gifts(dt); beacon(t); fx(dt);
-    if(!ctx.ar) placeCam(rdt);
+    if(!ctx.ar) placeCam(rdt); else if(ctx.level) ctx.level(S.LV, rdt);
     arrow();
     engine();
     if(S.mode === 'rund' && S.ringIdx >= S.rings.length && S.phase !== 'crash') finish();
@@ -439,7 +439,7 @@ function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, roo
   cam.position.copy(root.localToWorld(E.clone())); cam.up.set(0, 1, 0); cam.lookAt(root.localToWorld(S.cam.look.clone())); cam.fov = S.cam.fov; cam.updateProjectionMatrix(); }
 // AR: Flugwelt wie im 3D-Modus um den echten Piloten legen – Pilot (Kamera) steht dort, wo er im 3D-Modus steht (seitlich vor der großen Piste),
 // die Piste liegt quer vor ihm, weit weg, alles auf Raumgröße vergrößert (Augenhöhe über dem Tisch = Augenhöhe im 3D-Modus).
-function arPlace(){ const FG = S.FG, root = C.root; root.updateMatrixWorld(true);
+function arPlace(){ const FG = S.FG, root = S.LV; if(C.level) C.level(S.LV); C.root.updateMatrixWorld(true);
   const cam = root.worldToLocal(C.camera.getWorldPosition(new T.Vector3()));
   let vx = -cam.x, vy = -cam.y; const l = Math.hypot(vx, vy); if(l < .4){ vx = 0; vy = 1; } else { vx /= l; vy /= l; }   // Blickrichtung über die Karte (Kamera senkrecht darüber: Kartenoberkante)
   const k = Math.max(2.2, Math.min(3.5, (cam.z || 3.5)*.7)), th = Math.atan2(vy, vx) - Math.PI/2, PIL = new T.Vector3(0, -2.5, 0);   // Pilot steht vor der großen Piste (Mitte ≈ 6,7 Einheiten × Raumfaktor ≈ 2 m weit weg)

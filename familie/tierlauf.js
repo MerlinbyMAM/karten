@@ -197,8 +197,8 @@ export function addTierlauf(game, opt){
     // Welt einhängen
     if(TL.on){ /* Nochmal: Welt hängt schon */ } else if(st === 'flat'){ C.scene.add(W); W.scale.setScalar(1); W.rotation.set(0, 0, 0); W.position.set(0, 0, 0); C.root.visible = false;
       TL.cam0 = { p: C.camera.position.clone(), q: C.camera.quaternion.clone(), fov: C.camera.fov, bg: C.scene.background }; C.scene.background = new T.Color(0x1a120c); C.camera.fov = 55; C.camera.near = .03; C.camera.far = 60; C.camera.updateProjectionMatrix(); }
-    else { C.root.add(W); W.rotation.set(Math.PI/2, 0, 0); W.position.set(0, 0, 0); const unit = st === 'xr' ? (opt.realLen || .45)/.0957 : .5; W.scale.setScalar(unit);
-      TL.hidden = C.root.children.filter(o => o !== W && o.visible && !o.isLight); TL.hidden.forEach(o => o.visible = false); }
+    else { if(!TL.LV){ TL.LV = new T.Group(); C.root.add(TL.LV); } TL.LV.quaternion.identity(); (st === 'ar' ? TL.LV : C.root).add(W); W.rotation.set(Math.PI/2, 0, 0); W.position.set(0, 0, 0); const unit = st === 'xr' ? (opt.realLen || .45)/.0957 : .5; W.scale.setScalar(unit);
+      TL.hidden = C.root.children.filter(o => o !== W && o !== TL.LV && o.visible && !o.isLight); TL.hidden.forEach(o => o.visible = false); }
     if(st === 'ar'){ W.position.set(0, 0, 0); W.scale.setScalar(.5); }   // klein aus der Karte – wächst danach auf echte Größe (growAR)
     TL.grow = st === 'ar' ? 0 : 1; TL.g0 = null;
     TL.room.visible = st === 'flat';
@@ -260,6 +260,7 @@ export function addTierlauf(game, opt){
   /* ---------------- Spielschleife ---------------- */
   function updateTL(dt, t, live){
     if(!TL.loaded || !TL.on) return; TL.t += live ? dt : 0;
+    if(TL.stage === 'ar' && TL.LV && C.level) C.level(TL.LV, dt);   // Tisch/Boden waagrecht (Lagesensor)
     const st = TL.stage; let s = live && TL.intro >= 1 && TL.grow >= 1 ? stick() : { x: 0, y: 0, l: 0 };
     // Intro: Tier springt aus der Karte
     if(TL.intro < 1){ TL.intro = Math.min(1, TL.intro + dt/1.1); const k = TL.intro, e = 1 - Math.pow(1 - k, 3);
@@ -306,8 +307,8 @@ export function addTierlauf(game, opt){
   // AR: nach dem Sprung aus der Karte läuft das Tier vom Handy weg in den Raum und wächst dabei auf echte Größe (Katze ≈ 40 cm, Tiger 2,6×),
   // am Ziel dreht es sich zu dir um. Danach liegt die Spielwelt (Ringe, Ball) um diesen Punkt.
   function growAR(dt){
-    if(!TL.g0){ C.root.updateMatrixWorld(true);
-      const A0 = C.root.worldToLocal(W.localToWorld(TL.pos.clone())), cam = C.root.worldToLocal(C.camera.getWorldPosition(new T.Vector3()));
+    if(!TL.g0){ if(C.level) C.level(TL.LV); C.root.updateMatrixWorld(true); const P = W.parent;
+      const A0 = P.worldToLocal(W.localToWorld(TL.pos.clone())), cam = P.worldToLocal(C.camera.getWorldPosition(new T.Vector3()));
       let vx = A0.x - cam.x, vy = A0.y - cam.y; const l = Math.hypot(vx, vy); if(l < .3){ vx = 0; vy = 1; } else { vx /= l; vy /= l; }
       const lenR = (opt.arLen || 3.6)*(opt.arSize || SZ), D = Math.max(l, 7 + 1.2*lenR);   // Kartenbreiten (≈ 11,5 cm)
       const A1 = new T.Vector3(cam.x + vx*D, cam.y + vy*D, 0); A0.z = 0;

@@ -174,6 +174,13 @@ export function startFamily(cfg){
       addEventListener('deviceorientation', e => { if(e.alpha == null) return; const T3 = THREE, E = new T3.Euler(), q = new T3.Quaternion(), d = Math.PI/180;
         E.set(e.beta*d, e.alpha*d, -e.gamma*d, 'YXZ'); q.setFromEuler(E); q.multiply(new T3.Quaternion(-Math.sqrt(.5), 0, 0, Math.sqrt(.5)));
         const o = (screen.orientation && screen.orientation.angle || window.orientation || 0)*d; q.multiply(new T3.Quaternion().setFromAxisAngle(new T3.Vector3(0, 0, 1), -o)); ori.q = q; });
+      // Waagrecht ausrichten: die Karte liegt flach (Tisch/Boden). MindAR schätzt die Kartenneigung oft um einige Grad falsch – weit draußen
+      // (Piste, Tiere in Raumgröße) schwebt dann alles in der Luft. Der Lagesensor kennt die echte Schwerkraft: daraus die Korrektur für eine Ebene durch die Karte.
+      ctx.level = (grp, dt) => { const T3 = THREE; if(!ori.q){ return false; }
+        const cq = camera.getWorldQuaternion(new T3.Quaternion()), rq = root.getWorldQuaternion(new T3.Quaternion());
+        const up = new T3.Vector3(0, 1, 0).applyQuaternion(ori.q.clone().invert()).applyQuaternion(cq).applyQuaternion(rq.invert()).normalize();
+        const z = new T3.Vector3(0, 0, 1), tgt = new T3.Quaternion(); if(up.angleTo(z) < .6) tgt.setFromUnitVectors(z, up);   // > 35°: Karte liegt nicht flach → keine Korrektur
+        grp.quaternion.slerp(tgt, dt == null ? 1 : 1 - Math.exp(-dt*4)); return true; };
       ctx.gyroHold = () => { if(!ori.q) return false; ctx.gyroM0 = root.matrix.clone(); ctx.gyroQ0 = ori.q.clone(); return true; };
       ctx.gyroPose = (m) => { if(!ctx.gyroM0 || !ori.q) return false; const rel = ori.q.clone().invert().multiply(ctx.gyroQ0); m.copy(new THREE.Matrix4().makeRotationFromQuaternion(rel).multiply(ctx.gyroM0)); return true; };
       const { MindARThree } = await import('mindar-image-three');
