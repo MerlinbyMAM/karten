@@ -196,7 +196,14 @@ export function startFamily(cfg){
       anchor.onTargetLost = () => { ctx.tracked = false; if(cfg.game.lost && cfg.game.lost(ctx)) return; ctx.hint('📷 Karte wieder ins Bild holen', 0); };
       bindInput(renderer.domElement);
       await cfg.game.init(ctx);
-      await mind.start(); ctx.mind = mind;
+      // Kamera-Brennweite: MindAR rechnet fest mit 45° Bildwinkel auf der Video-Höhe. Echte Handy-Hauptkameras (≈ 24–26 mm KB) sehen
+      // deutlich mehr (hochkant ≈ 70°). Folge: Karte wird zu weit weg geschätzt, Handyhöhe ~2× zu groß → Spielebene/Piste schwebt bis ~1 m über dem Tisch.
+      // Lösung: beim Start (dort baut MindAR seine Kameramatrix) den echten Bildwinkel aus Videoformat + Kleinbild-Brennweite einsetzen.
+      const T0 = Math.tan, A45 = 45*Math.PI/180/2, mm = cfg.camMM || 25;
+      const tanHalf = () => { const v = document.querySelector('#ar video'), vw = (v && v.videoWidth) || 640, vh = (v && v.videoHeight) || 480, L = Math.max(vw, vh), Sd = Math.min(vw, vh);
+        const longMM = L/Sd >= 4/3 ? 34.6 : 25.96*L/Sd, shortMM = L/Sd >= 4/3 ? 34.6*Sd/L : 25.96; const t = (vh >= vw ? longMM : shortMM)/2/mm; ctx.camInfo = { vw, vh, fovy: 2*Math.atan(t)*180/Math.PI }; return t; };
+      Math.tan = x => Math.abs(x - A45) < 1e-9 ? tanHalf() : T0(x);
+      try{ await mind.start(); } finally { Math.tan = T0; } ctx.mind = mind;
       renderer.setAnimationLoop(loop);
       $('load').style.display = 'none'; ctx.hint('📷 Halte die Kamera über die Karte', 0);
     }catch(e){ console.error(e); $('load').style.display = 'none'; $('ar').style.display = 'none';

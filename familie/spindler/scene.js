@@ -3,7 +3,7 @@
 // Spiel 2: Teleskoplader – ferngesteuert wie ein RC-Modell von außen: Geschenk-Paletten aufnehmen und zum Weihnachtsturm stapeln.
 // AR: Bagger – das Führerhaus sitzt genau dort, wo das Handy ist; Tisch (oder Boden) = Baustellenboden, Sandberg und Lkw stehen im Raum.
 //     Teleskoplader – der Hof liegt vor dir auf Tischhöhe, Lader in RC-Größe (gut 50 cm lang). Verliert die Kamera die Karte, führt der Lagesensor weiter.
-import { startFamily } from '../core3d.js?v=8';
+import { startFamily } from '../core3d.js?v=9';
 import { setupSpiele } from './spiele.js?v=8';
 let SP = null;   // weitere Spiele (Theke, Werkstatt, Mähroboter, Mietpark, Fallkerb, Winterdienst)
 let T, C, S = { game: null };

@@ -1,7 +1,7 @@
 // Mama – „Für unsere Königin“: Weihnachtskonzert mit der Tigerkönigin und dem Weihnachtsmäuschen.
 // Rhythmusspiel: leuchtende Töne fallen in drei Bahnen auf die Schneebühne – im richtigen Moment antippen,
 // dann erklingt die Melodie auf der Gitarre. Tiger nickt im Takt, das Mäuschen hüpft, Applaus am Ende.
-import { startFamily } from '../core3d.js?v=8';
+import { startFamily } from '../core3d.js?v=9';
 import { addTierlauf, addRaumModus } from '../tierlauf.js?v=11';
 const A = await (await fetch('assets.json?v=1')).json();
 const F = m => 440 * Math.pow(2, (m - 69) / 12);
