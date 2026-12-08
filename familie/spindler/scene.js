@@ -20,16 +20,32 @@ const css = `.stk{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom))
 .sbtn.on{background:#237435;border-color:#9dffb4}
 #camBtn{left:50%;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%)}
 #steerBtn,#modeBtn{left:12px;top:calc(96px + env(safe-area-inset-top))}
+#mapBtn{right:12px;top:calc(96px + env(safe-area-inset-top))}
+#mapP{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:#000a}
+#mapP>div{background:#13261c;border:1px solid #9dffb455;border-radius:18px;padding:16px 16px 12px;width:min(92vw,420px);color:#fff;font:15px system-ui;box-shadow:0 10px 40px #000c}
+#mapP h3{margin:0 0 4px;font-size:18px}#mapP p{margin:0 0 10px;opacity:.75;font-size:13px}
+#mapP .row{display:flex;align-items:center;gap:8px;margin:7px 0}#mapP .row span{flex:1;font-weight:600}
+#mapP select{flex:1.4;font:15px system-ui;padding:7px;border-radius:10px;background:#0b1a14;color:#fff;border:1px solid #fff5}
+#mapP .bt{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}#mapP button{flex:1;padding:9px 10px;border-radius:12px;border:1px solid #fff6;background:#0009;color:#fff;font:600 14px system-ui}#mapP button.ok{background:#237435;border-color:#9dffb4}
 #fillBar{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);width:120px;height:12px;border-radius:6px;background:#0007;border:1px solid #fff6;z-index:7;display:none;overflow:hidden}
 #fillBar div{height:100%;width:0;background:linear-gradient(90deg,#d9b36a,#f3d08b)}
 #fillBar span{position:absolute;left:0;right:0;top:-18px;text-align:center;font:600 11px system-ui;text-shadow:0 1px 3px #000}`;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 document.body.insertAdjacentHTML('beforeend', `<div class="stk l" id="stL"><b></b><i></i></div><div class="stk r" id="stR"><b></b><i></i></div>
-<button class="sbtn" id="camBtn">🎥 Außenansicht</button><button class="sbtn" id="steerBtn">🛞 Allrad</button><button class="sbtn" id="modeBtn">⛏️ Arbeiten</button><div id="fillBar"><span>Löffel</span><div></div></div>`);
-const K = { lx: 0, ly: 0, rx: 0, ry: 0 };
+<button class="sbtn" id="camBtn">🎥 Außenansicht</button><button class="sbtn" id="steerBtn">🛞 Allrad</button><button class="sbtn" id="modeBtn">⛏️ Arbeiten</button><button class="sbtn" id="mapBtn">🎮 Hebel</button><div id="mapP"><div></div></div><div id="fillBar"><span>Löffel</span><div></div></div>`);
+const K = { lx: 0, ly: 0, rx: 0, ry: 0 }, RAW = { lx: 0, ly: 0, rx: 0, ry: 0 };
+// ---------- Hebelbelegung frei wählbar (je Spiel gespeichert) ----------
+// Logische Achsen lx/ly/rx/ry (so lesen die Spiele) ← physische Hebelachse, optional umgekehrt ('-ry')
+const AX = ['ly', 'lx', 'ry', 'rx'], AXN = { ly: 'Linker Hebel ↕', lx: 'Linker Hebel ↔', ry: 'Rechter Hebel ↕', rx: 'Rechter Hebel ↔' };
+const MAPDEF = { lx: 'lx', ly: 'ly', rx: 'rx', ry: 'ry' }; let MAP = { ...MAPDEF }, NAMES = {};
+function mapKey(){ return 'spindler_hebel_' + (S.game || ''); }
+function loadMap(){ MAP = { ...MAPDEF }; try{ const v = JSON.parse(localStorage.getItem(mapKey()) || 'null'); if(v && AX.every(a => typeof v[a] === 'string')) MAP = v; }catch(e){} remap(); }
+function saveMap(){ try{ localStorage.setItem(mapKey(), JSON.stringify(MAP)); }catch(e){} }
+function remap(){ for(const a of AX){ const m = MAP[a] || a, neg = m[0] === '-', src = neg ? m.slice(1) : m; K[a] = (neg ? -1 : 1)*(RAW[src] || 0); } }
+function srcOf(a){ const m = MAP[a] || a; return m[0] === '-' ? m.slice(1) : m; }
 function stick(el, side){
   const knob = el.querySelector('i'); let id = null, r = 0, cx = 0, cy = 0;
-  const set = (x, y) => { knob.style.transform = `translate(${x*46}px,${y*46}px)`; K[side + 'x'] = x; K[side + 'y'] = y; };
+  const set = (x, y) => { knob.style.transform = `translate(${x*46}px,${y*46}px)`; RAW[side + 'x'] = x; RAW[side + 'y'] = y; remap(); };
   el.addEventListener('pointerdown', e => { id = e.pointerId; el.setPointerCapture(id); const b = el.getBoundingClientRect(); cx = b.left + b.width/2; cy = b.top + b.height/2; r = b.width/2 - 18; mv(e); e.stopPropagation(); });
   const mv = e => { if(e.pointerId !== id) return; let x = (e.clientX - cx)/r, y = (e.clientY - cy)/r; const l = Math.hypot(x, y); if(l > 1){ x /= l; y /= l; } set(x, y); };
   el.addEventListener('pointermove', mv);
@@ -39,9 +55,30 @@ function stick(el, side){
 stick(document.getElementById('stL'), 'l'); stick(document.getElementById('stR'), 'r');
 const ex = v => Math.sign(v)*Math.min(1, Math.abs(v)*1.05)**1.8;   // feinfühlig um die Mitte
 function ui(on){ const g = S.game, sp = SP && SP.has(g), st = sp ? SP.sticks(g) : 'both', set = (id, v) => document.getElementById(id).style.display = v ? 'block' : 'none';
-  set('stL', on && (st === 'both' || st === 'left')); set('stR', on && st === 'both'); set('camBtn', on && !sp && !(C && C.ar && g === 'lader'));
+  const us = usedSides(), any = st === 'both' || st === 'left'; set('stL', on && any && us.has('l')); set('stR', on && any && us.has('r')); set('mapBtn', on && any); if(!on){ const P = document.getElementById('mapP'); if(P) P.style.display = 'none'; } set('camBtn', on && !sp && !(C && C.ar && g === 'lader'));
   set('steerBtn', on && g === 'lader'); set('modeBtn', on && g === 'bagger'); set('fillBar', on && g === 'bagger'); if(!on && SP) SP.hide(); }
-function labels(l, r){ document.querySelector('#stL b').textContent = l; document.querySelector('#stR b').textContent = r; }
+function labels(l, r){ const pv = (str, sym) => { const m = (str || '').match(new RegExp(sym + '\\s*([^·]+)')); return m ? m[1].trim() : ''; };
+  const g = S.game; if(NAMES._g !== g){ NAMES = { _g: g }; loadMap(); } Object.assign(NAMES, { ly: pv(l, '↕'), lx: pv(l, '↔'), ry: pv(r, '↕'), rx: pv(r, '↔') }); drawLabels(); }
+function drawLabels(){ const side = sd => { const parts = []; for(const [ph, sym] of [[sd + 'y', '↕'], [sd + 'x', '↔']]){ const a = AX.find(q => srcOf(q) === ph && NAMES[q]); if(a) parts.push(sym + ' ' + NAMES[a] + ((MAP[a] || '')[0] === '-' ? ' ⇄' : '')); } return parts.join(' · '); };
+  document.querySelector('#stL b').textContent = side('l'); document.querySelector('#stR b').textContent = side('r'); if(S.game && C && C.running) ui(true); }
+function usedSides(){ const u = new Set(); for(const a of AX) if(NAMES[a]) u.add(srcOf(a)[0]); return u; }
+function mapPanel(){ const P = document.getElementById('mapP'), box = P.firstElementChild, act = AX.filter(a => NAMES[a]);
+  const opts = AX.flatMap(p => [[p, AXN[p]], ['-' + p, AXN[p] + ' umgekehrt']]);
+  box.innerHTML = `<h3>🎮 Hebelbelegung</h3><p>Wähle für jede Funktion den Hebel. Wird ein Hebel doppelt gewählt, tauschen die beiden automatisch. Gespeichert für dieses Spiel.</p>` +
+    act.map(a => `<div class="row"><span>${NAMES[a]}</span><select data-a="${a}">${opts.map(([v, t]) => `<option value="${v}"${MAP[a] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join('') +
+    `<div class="bt">${S.game === 'bagger' ? '<button data-p="iso">ISO (Standard)</button><button data-p="sae">SAE (Stiel ↔ Ausleger)</button>' : ''}<button data-p="swap">Links ⇄ Rechts</button><button data-p="def">Zurücksetzen</button><button class="ok" data-p="ok">Fertig</button></div>`;
+  box.querySelectorAll('select').forEach(sel => sel.addEventListener('change', () => { const a = sel.dataset.a, v = sel.value, src = v.replace('-', '');
+    const other = AX.find(q => q !== a && srcOf(q) === src); if(other){ const mine = srcOf(a), neg = (MAP[other] || '')[0] === '-'; MAP[other] = (neg ? '-' : '') + mine; }
+    MAP[a] = v; saveMap(); remap(); drawLabels(); mapPanel(); }));
+  box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { const p = b.dataset.p;
+    if(p === 'ok'){ P.style.display = 'none'; return; }
+    if(p === 'def' || p === 'iso') MAP = { ...MAPDEF };
+    if(p === 'sae') MAP = { lx: 'lx', ly: 'ry', rx: 'rx', ry: 'ly' };
+    if(p === 'swap') for(const a of AX){ const m = MAP[a], neg = m[0] === '-', src = neg ? m.slice(1) : m; MAP[a] = (neg ? '-' : '') + (src[0] === 'l' ? 'r' : 'l') + src[1]; }
+    saveMap(); remap(); drawLabels(); mapPanel(); }));
+  P.style.display = 'flex'; }
+document.getElementById('mapBtn').addEventListener('pointerdown', e => { e.stopPropagation(); mapPanel(); });
+document.getElementById('mapP').addEventListener('pointerdown', e => e.stopPropagation());
 function camLabel(){ const b = document.getElementById('camBtn'); if(S.game === 'bagger') b.textContent = S.outside ? '🪟 Einsteigen' : '🎥 Außenansicht'; else b.textContent = '🎥 Ansicht: ' + LCAMS[S.lcam || 0]; }
 function steerLabel(){ document.getElementById('steerBtn').textContent = '🛞 Lenkung: ' + STEER[S.steer || 0].name; }
 function driveLabel(){ const b = document.getElementById('modeBtn'); b.textContent = S.drive ? '🚜 Fahren' : '⛏️ Arbeiten'; b.classList.toggle('on', !!S.drive);
@@ -507,7 +544,7 @@ function finish(){ if(!C.running) return; ui(false); C.sfx.win();
   else { const pts = (S.best || 0)*1000 + (S.towerN >= 6 ? Math.round(Math.max(0, S.limit - S.t)*10) : 0) - S.drops*200; const b = C.best('lader', Math.max(0, pts));
     C.end('🏗️🎁', S.towerN >= 6 ? 'Turm fertig!' : 'Zeit um!', `Weihnachtsturm: <b>${S.best || 0}</b> Paletten hoch${S.drops ? ` · ${S.drops}× umgekippt` : ''}<br>Punkte: <b>${Math.max(0, pts)}</b> · Bestleistung: <b>${b}</b><br><br>Stapeln können wir – feiern auch! Frohe Weihnachten vom Spindler-Team! 🌻`); } }
 const game = {
-  async init(ctx){ C = ctx; T = ctx.THREE; await logoReady; window.__S = S; window.__K = K; window.__B = B; window.__TL = TL; window.__PH = PH; window.__pileH = pileH; window.__contacts = contacts; S.chains = [];
+  async init(ctx){ C = ctx; T = ctx.THREE; await logoReady; window.__S = S; window.__K = K; window.__RAW = RAW; window.__remap = remap; window.__B = B; window.__TL = TL; window.__PH = PH; window.__pileH = pileH; window.__contacts = contacts; S.chains = [];
     const LV = new T.Group(); S.LV = LV; ctx.root.add(LV);
     baggerInit(ctx); loaderInit(ctx); S.fogOut = ctx.scene.fog;
     SP = setupSpiele({ T, C, S, K, M, box, cyl, rod, glow, canvasTex, logoTex, lightChain, blobShadow, scenery, ex, labels, ui, B, TL }); SP.init(ctx);
@@ -518,7 +555,7 @@ const game = {
     if(!ctx.ar) ctx.root.children.forEach(c => { if(c.isMesh && c.material && c.material.map && Math.abs(c.position.z + .001) < 1e-6) c.visible = false; }); },
   idle(dt, t){ blink(t); if(!C.ar && S.game){ S.look = { yaw: Math.sin(t*.15)*.6, pitch: 0 }; S.outside = true; S.drag = true; if(S.game === 'bagger') baggerCam(dt); else loaderCam(dt); S.drag = false; } engine(); },
   start(mode, ctx){ S.game = mode; B.W.visible = mode === 'bagger'; TL.W.visible = mode === 'lader'; S.look = { yaw: 0, pitch: 0 };
-    if(SP.has(mode)){ for(const W of SP.all()) W.visible = false; if(!ctx.ar) S.LV.scale.setScalar(.12); S.t = 0; K.lx = K.ly = K.rx = K.ry = 0; SP.start(mode, ctx); ui(true); return; }
+    if(SP.has(mode)){ for(const W of SP.all()) W.visible = false; if(!ctx.ar) S.LV.scale.setScalar(.12); S.t = 0; for(const a of AX) RAW[a] = 0; remap(); SP.start(mode, ctx); ui(true); return; }
     for(const W of SP.all()) W.visible = false; ctx.scene.fog = S.fogOut; ctx.root.children.forEach(o => { if(o.isPoints) o.visible = true; });
     if(!ctx.ar){ S.LV.scale.setScalar(.12); B.W.scale.setScalar(1); TL.W.scale.setScalar(1); B.W.position.set(0, 0, 0); TL.W.position.set(0, 0, 0); B.W.rotation.set(0, 0, 0); TL.W.rotation.set(0, 0, 0); }
     if(mode === 'bagger') baggerStart(ctx); else loaderStart(ctx); ui(true); },

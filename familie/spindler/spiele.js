@@ -558,8 +558,11 @@ function winterStart(ctx){ WD.W.visible = true; for(let n = 0; n < WD.h.length; 
   Object.assign(WD, { x: 0, y: -4.2 + 2, hd: 0, v: 0, steer: 0, bladeUp: false, t: 0, limit: 180, msgs: {} }); WD.y = -.6; labels('↕ Fahren · ↔ Lenken', '↕ Schild heben/senken');
   if(ctx.ar) placeAR(WD.W, 1/32, V3(0, 4, 0), .55);
   ctx.hint('Winterdienst: 6:00 Uhr, es hat die ganze Nacht geschneit! Räum die Kundenparkplätze, bevor um 7:00 die ersten Kunden kommen. Schieb den Schnee nach rechts ins Schneelager – je mehr vor dem Schild liegt, desto schwerer geht es.', 9000); }
+function slump(){ const N0 = SN[0] + 1, h = WD.h, lim = .32;
+  for(let j = 1; j < SN[1]; j++) for(let i = 1; i < SN[0]; i++){ const n = j*N0 + i; if(h[n] < .5) continue;
+    for(const m of [n + 1, n - 1, n + N0, n - N0]){ const d = h[n] - h[m]; if(d > lim){ const t = (d - lim)*.25; h[n] -= t; h[m] += t; } } } }
 function snowMesh(){ const g = WD.mesh.geometry, pa = g.attributes.position, co = g.attributes.color, N0 = SN[0] + 1;
-  for(let j = 0; j <= SN[1]; j++) for(let i = 0; i <= SN[0]; i++){ const n = j*N0 + i, vi = (SN[1] - j)*N0 + i, h = WD.h[n]; pa.setZ(vi, h > .012 ? h : -.03); const c = .86 + Math.min(.14, h*.4); co.setXYZ(vi, c, c, c + .04); }
+  for(let j = 0; j <= SN[1]; j++) for(let i = 0; i <= SN[0]; i++){ const n = j*N0 + i, vi = (SN[1] - j)*N0 + i, h = WD.h[n]; pa.setZ(vi, h > .012 ? h : -.03); const gx = (WD.h[i < SN[0] ? n + 1 : n] - WD.h[i > 0 ? n - 1 : n]), gy = (WD.h[j < SN[1] ? n + N0 : n] - WD.h[j > 0 ? n - N0 : n]); const sh = Math.max(.55, 1 - Math.min(.45, (Math.abs(gx)*.9 + gy*1.3 + Math.max(0, -gy)*.3)*2.2)); const c = (.9 + Math.min(.08, h*.1))*sh; co.setXYZ(vi, c*.93, c*.97, Math.min(1, c*1.06)); }
   pa.needsUpdate = true; co.needsUpdate = true; g.computeVertexNormals(); }
 function winterUpdate(dt, ctx){ WD.t += dt;
   // Fahren (Vorderradlenkung)
@@ -569,14 +572,16 @@ function winterUpdate(dt, ctx){ WD.t += dt;
   WD.x = Math.max(-YX/2 + 1, Math.min(YX/2 + 2.6, WD.x)); WD.y = Math.max(-2 + 1, Math.min(YY - 2 - 1, WD.y));
   WD.trac.position.set(WD.x, WD.y, 0); WD.trac.rotation.z = WD.hd; WD.wheels.forEach(w => { w.piv.rotation.z = w.front ? df : 0; w.w.rotation.x += WD.v*dt/w.r; });
   // Schild schiebt Schnee: Zellen unter dem Schild leeren, Masse vor das Schild legen
-  WD.load = 0; if(!WD.bladeUp){ const fx = -Math.sin(WD.hd), fy = Math.cos(WD.hd), sx = Math.cos(WD.hd), sy = Math.sin(WD.hd), bx = WD.x + fx*1.85, by = WD.y + fy*1.85; let mass = 0;
-    for(let k = -6; k <= 6; k++) for(const d of [-.15, .05]){ const px = bx + sx*k*.21 + fx*d, py = by + sy*k*.21 + fy*d, n = snowAt(px, py); if(n < 0) continue; mass += WD.h[n]; WD.h[n] = 0; }
+  WD.load = 0; if(!WD.bladeUp && WD.v > .05){ const fx = -Math.sin(WD.hd), fy = Math.cos(WD.hd), sx = Math.cos(WD.hd), sy = Math.sin(WD.hd), bx = WD.x + fx*1.85, by = WD.y + fy*1.85; let mass = 0; WD.wall = 0;
+    for(let k = -6; k <= 6; k++) for(const d of [-.15, .05]){ const px = bx + sx*k*.21 + fx*d, py = by + sy*k*.21 + fy*d, n = snowAt(px, py); if(n < 0) continue; if(WD.h[n] > 1.1){ WD.wall++; continue; } mass += WD.h[n]; WD.h[n] = 0; }
     if(mass > 0){ let m2 = 0; for(let k = -6; k <= 6; k++){ const px = bx + sx*k*.21 + fx*.42, py = by + sy*k*.21 + fy*.42, n = snowAt(px, py); if(n < 0) continue; WD.h[n] += mass/13; m2 += WD.h[n]; }
       // seitlich abfließen lassen, wenn der Wall zu hoch wird
-      for(let k = -6; k <= 6; k++){ const px = bx + sx*k*.21 + fx*.42, py = by + sy*k*.21 + fy*.42, n = snowAt(px, py); if(n < 0 || WD.h[n] < .55) continue; const ex2 = WD.h[n] - .55; WD.h[n] = .55; for(const e of [-1, 1]) for(const kk of [7, 8, 9]){ const s2 = snowAt(px + sx*e*kk*.21 - sx*k*.21 + fx*.1, py + sy*e*kk*.21 - sy*k*.21 + fy*.1); if(s2 >= 0) WD.h[s2] = Math.min(.8, WD.h[s2] + ex2/6); } }
+      for(let k = -6; k <= 6; k++){ const px = bx + sx*k*.21 + fx*.42, py = by + sy*k*.21 + fy*.42, n = snowAt(px, py); if(n < 0 || WD.h[n] < 2.6) continue; const ex2 = WD.h[n] - 2.6; WD.h[n] = 2.6; const s2 = snowAt(px + fx*.3, py + fy*.3); if(s2 >= 0) WD.h[s2] += ex2; }
+      if(WD.wall > 4){ WD.v = Math.min(WD.v, .25); WD.x -= fx*WD.v*dt*.8; WD.y -= fy*WD.v*dt*.8; }
       WD.load = Math.min(1, m2/8); if(Math.random() < dt*6) SFX().noise(.1, .03 + WD.load*.04, 300); } }
-  // es schneit weiter
-  if((WD.t*4 | 0) !== WD.sn){ WD.sn = WD.t*4 | 0; for(let n = 0; n < WD.h.length; n++) WD.h[n] += .0012; } snowMesh();
+  slump();
+  // es schneit leicht weiter – aber nur dort, wo noch Schnee liegt (Geräumtes bleibt frei)
+  if((WD.t*4 | 0) !== WD.sn){ WD.sn = WD.t*4 | 0; for(let n = 0; n < WD.h.length; n++) if(WD.h[n] > .06 && WD.h[n] < .4) WD.h[n] += .0006; } snowMesh();
   WD.beacon.material.opacity = .4 + .6*Math.max(0, Math.sin(WD.t*9));
   // Wertung: Anteil geräumter Parkfläche (nur Hof, ohne Schneelager)
   let tot = 0, clr = 0; for(let n = 0; n < WD.h.length; n += 3){ const [x] = cellXY(n); if(x > YX/2 - .2) continue; tot++; if(WD.h[n] < .05) clr++; } WD.pct = Math.round(clr/tot*100);
