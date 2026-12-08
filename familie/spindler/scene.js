@@ -317,9 +317,9 @@ function baggerDrive(dt){ const tv = -ex(K.ly)*1.4, tw = -ex(K.lx)*.7; B.v += (t
 //                          TELESKOPLADER (RC)
 // =====================================================================
 const TL = { x: 0, y: -3, h: 0, v: 0, steer: 0, boom: -.1, ext: 0 };
-const PAL = { L: 2.4, W: 1.6, base: .224, H: 1.25, sx: 2, sz: 1.6 };   // doppelt so groß wie eine Europalette, Geschenke obendrauf
-const GOAL = { x: 5.5, y: 6.2, W: 3.0, L: 2.2 };
-const YARD = { x: 12, y0: -9, y1: 13 }, FORK = { L: 2.0, lat: .6 };
+const PAL = { L: 3.36, W: 2.24, base: .31, H: 1.55, sx: 2.8, sz: 2.05 };   // groß (Spielmaßstab), Gabel passt zwischen die Klötze, Geschenke obendrauf
+const GOAL = { x: 8, y: 10, W: 4.4, L: 4.4 };
+const YARD = { x: 17, y0: -13, y1: 19 }, FORK = { L: 2.7, lat: .462 };   // Gabeln mittig in den beiden Palettenöffnungen (.165*sx)
 const STEER = [ { id: 'allrad', name: 'Allrad' }, { id: 'hund', name: 'Hundegang' }, { id: 'vorne', name: 'Vorderrad' }, { id: 'hinten', name: 'Hinterrad' } ];
 function buildLoader(){
   const g = new T.Group(), body = M(YELLOW, { roughness: .35, metalness: .15 }), blk = M(0x1b1e20, { roughness: .8 }), steel = M(0xa6aeb4, { metalness: .8, roughness: .3 }), boomM = M(0xe7ecef, { roughness: .4, metalness: .2 });
@@ -341,13 +341,13 @@ function buildLoader(){
   // Teleskoparm: Drehpunkt hinten oben, Außenrohr + ausfahrbares Innenrohr, Gabelträger mit Niveauausgleich
   const BP = new T.Group(); BP.position.set(.12, -1.75, 1.75); g.add(BP); TL.boomG = BP;
   const outer = box(.42, 3.4, .42, body, 0, 1.6, 0, BP); box(.44, 3.0, .06, boomM, 0, 1.75, .23, BP);
-  const inner = new T.Group(); BP.add(inner); TL.inner = inner; box(.32, 3.8, .32, boomM, 0, 2.25, 0, inner);
+  const inner = new T.Group(); BP.add(inner); TL.inner = inner; box(.32, 4.6, .32, boomM, 0, 1.85, 0, inner);
   const head2 = new T.Group(); head2.position.set(0, 4.15, 0); inner.add(head2); TL.head = head2;
   const car = new T.Group(); head2.add(car); TL.carr = car;
-  const cm = M(0x2b2f31); box(1.75, .1, .12, cm, -.3, .25, -.1, car); box(1.75, .1, .1, cm, -.3, .25, -.62, car); box(.08, .1, .62, cm, -1.15, .25, -.36, car); box(.08, .1, .62, cm, .55, .25, -.36, car); box(.5, .1, .14, cm, -.3, .2, .02, car);
-  for(let i = -3; i <= 3; i++) box(.05, .06, .55, cm, -.3 + i*.24, .26, -.36, car);   // Gitter am Gabelträger
+  const cm = M(0x2b2f31); box(2.3, .1, .12, cm, -.3, .25, -.1, car); box(2.3, .1, .1, cm, -.3, .25, -.62, car); box(.08, .1, .62, cm, -1.43, .25, -.36, car); box(.08, .1, .62, cm, .83, .25, -.36, car); box(.5, .1, .14, cm, -.3, .2, .02, car);
+  for(let i = -4; i <= 4; i++) box(.05, .06, .55, cm, -.3 + i*.27, .26, -.36, car);   // Gitter am Gabelträger
   TL.forks = new T.Group(); TL.forks.position.set(-.3, .3, -.98); car.add(TL.forks); TL.forkM = M(0x24282b, { metalness: .4, roughness: .45, emissive: 0x000000 });
-  for(const fx of [-FORK.lat, FORK.lat]){ box(.2, FORK.L, .09, TL.forkM, fx, FORK.L/2, 0, TL.forks); box(.2, .1, .55, TL.forkM, fx, 0, .27, TL.forks);
+  for(const fx of [-FORK.lat, FORK.lat]){ box(.24, FORK.L, .1, TL.forkM, fx, FORK.L/2, 0, TL.forks); box(.24, .1, .55, TL.forkM, fx, 0, .27, TL.forks);
     const tip = new T.Mesh(new T.ConeGeometry(.08, .16, 4), TL.forkM); tip.rotation.x = -Math.PI/2; tip.position.set(fx, FORK.L + .05, 0); TL.forks.add(tip); }
   // Hubzylinder
   TL.cyl = { a: rod(M(0x2b2f31), .09), b: rod(M(0xe8eef2, { metalness: 1, roughness: .15 }), .05) }; g.add(TL.cyl.a); g.add(TL.cyl.b);
@@ -357,7 +357,7 @@ function buildLoader(){
 }
 function buildPallet(i){ const G = new T.Group(), g = new T.Group(); g.scale.set(PAL.sx, PAL.sx, PAL.sz); G.add(g); const wood = M(0xc8a06a, { roughness: .9 }), dk = M(0x9b7646, { roughness: .9 });
   for(let k = -2; k <= 2; k++) box(.14, 1.2, .022, wood, k*.165, 0, .14 - .011, g); for(const y of [-.53, 0, .53]) for(const x of [-.33, 0, .33]) box(.14, .14, .08, dk, x, y, .06, g);
-  for(const y of [-.53, 0, .53]) box(.8, .1, .022, wood, 0, y, .011, g);
+  for(const x of [-.33, 0, .33]) box(.14, 1.2, .022, wood, x, 0, .011, g);   // Bodenbretter längs unter den Klotzreihen – Gabeln laufen dazwischen
   const cols = [0xc0182a, 0x237435, 0xd4a23a, 0x2a5ea8, 0xf4f4f4, 0x8a2be2], rib = M(0xf3d08b, { metalness: .5, roughness: .3 });
   const parts = [[0, -.3, .78, .55, .42], [0, .3, .7, .5, .5], [-.15, 0, .4, .35, .2]];
   parts.forEach(([x, y, w, d, h], n) => { const c = cols[(i*3 + n) % cols.length]; const b = box(w, d, h, M(c, { roughness: .6 }), x, y, .14 + h/2 + (n === 2 ? .42 : 0), g); if(n === 2 && i % 2) b.visible = false;
@@ -365,7 +365,7 @@ function buildPallet(i){ const G = new T.Group(), g = new T.Group(); g.scale.set
   return G; }
 function loaderInit(ctx){
   const W = new T.Group(); TL.W = W; S.LV.add(W); W.visible = false;
-  if(!ctx.ar) scenery(W, 20);
+  if(!ctx.ar) scenery(W, 27);
   // Hofmarkierungen + Ziel „Weihnachtsturm“
   const gz = canvasTex(256, 200, (x, w, h) => { x.strokeStyle = '#ffd34d'; x.lineWidth = 14; x.setLineDash([26, 14]); x.strokeRect(10, 10, w - 20, h - 20); x.fillStyle = 'rgba(255,211,77,.18)'; x.fillRect(10, 10, w - 20, h - 20); });
   const z = new T.Mesh(new T.PlaneGeometry(GOAL.W, GOAL.L), new T.MeshBasicMaterial({ map: gz, transparent: true, depthWrite: false })); z.position.set(GOAL.x, GOAL.y, .015); W.add(z); TL.goalM = z;
@@ -377,9 +377,9 @@ function loaderInit(ctx){
   TL.g = buildLoader(); W.add(TL.g); TL.pals = [];
   for(let i = 0; i < 6; i++){ const g = buildPallet(i); W.add(g); TL.pals.push({ g, x: 0, y: 0, z: 0, h: 0, i }); }
 }
-const PAL_START = [[-7, -2, .2], [-6.5, 4.5, 1.4], [-1.5, 9.5, .1], [6, -5.5, 1.57], [9, 0, .5], [-8.5, -7, -.3]];
+const PAL_START = [[-10, -3, .2], [-9, 7, 1.4], [-1.5, 14, .1], [9, -8, 1.57], [13, 1, .5], [-12, -10, -.3]];
 function loaderStart(ctx){
-  Object.assign(TL, { x: 0, y: -2, h: 0, v: 0, steer: 0, boom: -.05, ext: 0, carry: null });
+  Object.assign(TL, { x: 0, y: -4, h: 0, v: 0, steer: 0, boom: -.05, ext: 0, carry: null });
   TL.pals.forEach((p, i) => { const [x, y, h] = PAL_START[i]; Object.assign(p, { x, y, z: 0, h, fall: 0, onGoal: false }); p.g.visible = true; p.g.rotation.set(0, 0, h); p.g.position.set(x, y, 0); });
   S.t = 0; S.limit = 300; S.score = 0; S.drops = 0; S.best = 0; S.towerN = 0;
   labels('↕ Fahren · ↔ Lenken', '↕ Arm heben · ↔ Teleskop'); S.lcam = 0; S.chase = null; S.lk = null; camLabel(); steerLabel();
@@ -399,22 +399,22 @@ function overlap(A, Bq){ const ca = corners(A), cb = corners(Bq); for(const r of
 function inRect(r, x, y){ const c = Math.cos(-r.a), s = Math.sin(-r.a), dx = x - r.x, dy = y - r.y; return Math.abs(c*dx - s*dy) <= r.hw && Math.abs(s*dx + c*dy) <= r.hl; }
 function frac(A, Bq){ let n = 0, k = 0; for(let i = 0; i < 7; i++) for(let j = 0; j < 7; j++){ const u = (i/6*2 - 1)*A.hw*.95, v = (j/6*2 - 1)*A.hl*.95, c = Math.cos(A.a), s = Math.sin(A.a); n++; if(inRect(Bq, A.x + c*u - s*v, A.y + s*u + c*v)) k++; } return k/n; }
 const palRect = p => rect(p.x, p.y, PAL.W/2, PAL.L/2, p.h);
-const SLOT = [.03, .19];   // Einfahröffnung über Palettenunterkante
+const SLOT = [-.04, .3];   // Einfahröffnung über Palettenunterkante
 function loaderBodyRect(x, y, h){ const c = -Math.sin(h), s = Math.cos(h); return rect(x + c*.05, y + s*.05, 1.3, 2.35, h); }
 function supportUnder(p, skip){ let top = 0, sup = null; const R = palRect(p); for(const q of TL.pals){ if(q === p || q === skip || q.fall || q === TL.carry) continue; if(overlap(R, palRect(q)) && q.z + PAL.H > top){ top = q.z + PAL.H; sup = q; } } return { top, sup }; }
 // Berührungen: Strafwert (0 = frei) + Art; Gabel in der Einfahrtöffnung = „engage“ (erlaubt)
-function contacts(){ let pen = 0, kind = null, engage = null, ready = null;
+function contacts(){ let pen = 0, kind = null, engage = null, ready = null; const hits = [];
   if(Math.abs(TL.x) > YARD.x || TL.y < YARD.y0 || TL.y > YARD.y1){ pen += 20; kind = 'rand'; }
-  const BR = loaderBodyRect(TL.x, TL.y, TL.h); for(const p of TL.pals){ if(p === TL.carry || p.fall) continue; if(overlap(BR, palRect(p))){ pen += 10; kind = kind || 'pal'; } }
+  const BR = loaderBodyRect(TL.x, TL.y, TL.h); for(const p of TL.pals){ if(p === TL.carry || p.fall) continue; if(overlap(BR, palRect(p))){ pen += 10; kind = kind || 'pal'; hits.push(p); } }
   const { F, d } = forkFrame(), fz = F.z;
   for(const p of TL.pals){ if(p === TL.carry || p.fall) continue; const R = palRect(p); let n = 0; for(let k = 0; k <= 8; k++){ const s = k/8*FORK.L; for(const lat of [-FORK.lat, FORK.lat]){ if(inRect(R, F.x + d.x*s - d.y*lat, F.y + d.y*s + d.x*lat)) n++; } }
-    const ax = Math.abs(Math.cos(TL.h - p.h)), lat = Math.abs((p.x - F.x)*-d.y + (p.y - F.y)*d.x), inSlot = fz > p.z + SLOT[0] && fz < p.z + SLOT[1], aligned = ax > .96 && lat < .4;
+    const ax = Math.abs(Math.cos(TL.h - p.h)), lat = Math.abs((p.x - F.x)*-d.y + (p.y - F.y)*d.x), inSlot = fz > p.z + SLOT[0] && fz < p.z + SLOT[1], aligned = ax > .955 && lat < .5;
     if(!n){ const dist = (p.x - F.x)*d.x + (p.y - F.y)*d.y; if(aligned && inSlot && dist > 0 && dist < 4.5) ready = p; continue; }
     if(fz > p.z + PAL.H + .02 || fz < p.z - .1) continue;
     if(aligned && inSlot){ engage = p; continue; }
-    pen += n; kind = kind || 'gabel'; }
+    pen += n; kind = kind || 'gabel'; hits.push(p); }
   if(TL.carry){ const R = palRect(TL.carry); for(const q of TL.pals){ if(q === TL.carry || q.fall) continue; if(overlap(R, palRect(q)) && TL.carry.z < q.z + PAL.H - .08 && TL.carry.z + PAL.H > q.z + .05){ pen += 10; kind = kind || 'stapel'; } } }
-  return { pen, kind, engage, ready, F, d }; }
+  return { pen, kind, engage, ready, F, d, hits }; }
 function loaderUpdate(dt){
   const old = { x: TL.x, y: TL.y, h: TL.h, boom: TL.boom, ext: TL.ext }, c0 = contacts();
   // Fahren: Gas auf linkem Knüppel, Allradlenkung (enger Wendekreis)
@@ -427,9 +427,10 @@ function loaderUpdate(dt){
   TL.h += w*dt; TL.x += -Math.sin(TL.h + bta)*TL.v*dt; TL.y += Math.cos(TL.h + bta)*TL.v*dt;
   TL.wheels.forEach(w => w.w.rotation.x += TL.v*dt/.62);
   loaderPose(); let c1 = contacts(), hitKind = null;
+  if(c1.pen > 0 && c1.pen >= c0.pen && !c1.kind?.startsWith('rand') && pushPals(c1.hits, TL.x - old.x, TL.y - old.y)){ TL.v *= Math.pow(.25, dt); loaderPose(); c1 = contacts(); if(S.t - (S.pushT || -9) > .35){ S.pushT = S.t; C.sfx.noise(.25, .08, 260); } }
   if(c1.pen > 0 && c1.pen >= c0.pen){ TL.x = old.x; TL.y = old.y; TL.h = old.h; TL.v *= -.15; loaderPose(); if(!c0.pen) hitKind = c1.kind; c1 = contacts(); }
   // Stufe 2: Arm heben/senken, Teleskop
-  TL.boom = Math.max(-.3, Math.min(1.15, TL.boom - ex(K.ry)*.42*dt)); TL.ext = Math.max(0, Math.min(2.6, TL.ext + ex(K.rx)*.9*dt));
+  TL.boom = Math.max(-.3, Math.min(1.15, TL.boom - ex(K.ry)*.42*dt)); TL.ext = Math.max(0, Math.min(3.6, TL.ext + ex(K.rx)*.9*dt));
   loaderPose();
   if(forkFrame().F.z < .015){ TL.boom = Math.max(TL.boom, old.boom); TL.ext = old.ext; loaderPose(); if(forkFrame().F.z < .015){ TL.boom = old.boom; loaderPose(); } }
   const c2 = contacts(); if(c2.pen > c1.pen){ TL.boom = old.boom; TL.ext = old.ext; loaderPose(); if(!c1.pen) hitKind = hitKind || c2.kind; }
@@ -452,6 +453,20 @@ function loaderUpdate(dt){
   hudL();
   if(S.t >= S.limit || S.towerN >= 6) finish();
 }
+// Paletten schieben: Bodenpalette (samt allem, was darauf steht) in Fahrtrichtung wegdrücken, solange nichts im Weg ist
+function stackOf(p){ const out = [p]; for(let i = 0; i < out.length; i++){ const b = out[i]; for(const q of TL.pals){ if(out.includes(q) || q.fall || q === TL.carry) continue; if(q.z > b.z + .1 && Math.abs(q.z - (b.z + PAL.H)) < .05 && overlap(palRect(q), palRect(b))) out.push(q); } } return out; }
+function pushPals(hits, dx, dy){ const l = Math.hypot(dx, dy); if(!hits.length || l < 1e-5) return false; const ux = dx/l, uy = dy/l;
+  const base = [...new Set(hits)]; if(base.some(p => p.z > .01)) return false;
+  const mv = [...new Set(base.flatMap(stackOf))], save = mv.map(p => [p.x, p.y]);
+  const undo = () => mv.forEach((p, i) => { p.x = save[i][0]; p.y = save[i][1]; });
+  const blocked = () => { const BR = loaderBodyRect(TL.x, TL.y, TL.h); return base.some(p => overlap(BR, palRect(p))) || forkIn(base); };
+  for(const p of mv){ p.x += dx; p.y += dy; }
+  for(let k = 0; k < 14 && blocked(); k++) for(const p of mv){ p.x += ux*.04; p.y += uy*.04; }
+  if(blocked()) { undo(); return false; }
+  for(const p of mv){ const R = palRect(p); if(Math.abs(p.x) > YARD.x + 1 || p.y < YARD.y0 - 1 || p.y > YARD.y1 + 1) { undo(); return false; }
+    for(const q of TL.pals){ if(mv.includes(q) || q.fall || q === TL.carry) continue; if(overlap(R, palRect(q)) && q.z < p.z + PAL.H - .05 && q.z + PAL.H > p.z + .05){ undo(); return false; } } }
+  return true; }
+function forkIn(ps){ const { F, d } = forkFrame(); for(const p of ps){ if(F.z > p.z + PAL.H + .02 || F.z < p.z - .1) continue; const R = palRect(p); for(let k = 0; k <= 8; k++){ const s = k/8*FORK.L; for(const lat of [-FORK.lat, FORK.lat]) if(inRect(R, F.x + d.x*s - d.y*lat, F.y + d.y*s + d.x*lat)) return true; } } return false; }
 function settle(p, sup){ C.sfx.tone(120, .12, 'triangle', .14); C.sfx.noise(.12, .15, 400);
   if(sup.sup){ const f = frac(palRect(p), palRect(sup.sup)); if(f < .55){ // kippt herunter
       const dx = p.x - sup.sup.x, dy = p.y - sup.sup.y, l = Math.hypot(dx, dy) || 1; p.fx = dx/l*1.8; p.fy = dy/l*1.8; p.fs = Math.sign(dx*Math.cos(p.h) + dy*Math.sin(p.h)) || 1; p.fall = .001; S.drops++; C.toast('Umgekippt! 💥', 1100); return; } } }
