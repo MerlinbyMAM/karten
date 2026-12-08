@@ -605,7 +605,7 @@ function buildWinter(){ const W = new T.Group(); WD.W = W; S.LV.add(W); W.visibl
 function snowAt(x, y){ const i = Math.round((x - 1.7 + (YX + 3.4)/2)/(YX + 3.4)*SN[0]), j = Math.round((y - (YY/2 - 2) + YY/2)/YY*SN[1]); if(i < 0 || j < 0 || i > SN[0] || j > SN[1]) return -1; return j*(SN[0] + 1) + i; }
 function cellXY(n){ const i = n % (SN[0] + 1), j = Math.floor(n/(SN[0] + 1)); return [i/SN[0]*(YX + 3.4) - (YX + 3.4)/2 + 1.7, j/SN[1]*YY - YY/2 + YY/2 - 2]; }
 function winterStart(ctx){ WD.W.visible = true; for(let n = 0; n < WD.h.length; n++){ const [x] = cellXY(n); WD.h[n] = x > YX/2 ? .05 : .18 + Math.random()*.05; } snowMesh();
-  Object.assign(WD, { x: 0, y: -4.2 + 2, hd: 0, v: 0, steer: 0, bladeUp: false, t: 0, limit: 180, msgs: {} }); WD.y = -.6; labels('↕ Fahren · ↔ Lenken', '↕ Schild heben/senken');
+  Object.assign(WD, { x: 0, y: -4.2 + 2, hd: 0, v: 0, steer: 0, bladeUp: false, t: 0, limit: 180, msgs: {} }); WD.y = -.6; labels('↕ Fahren · ↔ Lenken', '↕ Schild (zurück = hoch)');
   if(ctx.ar) placeAR(WD.W, 1/32, V3(0, 4, 0), .55);
   ctx.hint('Winterdienst: 6:00 Uhr, es hat die ganze Nacht geschneit! Räum die Kundenparkplätze, bevor um 7:00 die ersten Kunden kommen. Schieb den Schnee nach rechts ins Schneelager – je mehr vor dem Schild liegt, desto schwerer geht es.', 9000); }
 function slump(){ const N0 = SN[0] + 1, h = WD.h, lim = .32;
@@ -617,7 +617,7 @@ function snowMesh(){ const g = WD.mesh.geometry, pa = g.attributes.position, co 
 function winterUpdate(dt, ctx){ WD.t += dt;
   // Fahren (Vorderradlenkung)
   const tv = -ex(K.ly)*4.2; const load = WD.load || 0, drag = Math.max(.5, 1 - load*.5); WD.v += (tv*drag - WD.v)*(1 - Math.exp(-dt*2)); WD.steer += (ex(K.lx) - WD.steer)*(1 - Math.exp(-dt*5));
-  if(K.ry < -.5) WD.bladeUp = true; if(K.ry > .5) WD.bladeUp = false; WD.blade.position.z += ((WD.bladeUp ? .55 : .02) - WD.blade.position.z)*(1 - Math.exp(-dt*6));
+  if(K.ry > .5) WD.bladeUp = true; if(K.ry < -.5) WD.bladeUp = false;   // wie Bagger/Lader: Hebel zurück = Schild hoch WD.blade.position.z += ((WD.bladeUp ? .55 : .02) - WD.blade.position.z)*(1 - Math.exp(-dt*6));
   const df = -WD.steer*.6, wb = 1.65; WD.hd += WD.v*Math.tan(df)/wb*dt; WD.x += -Math.sin(WD.hd)*WD.v*dt; WD.y += Math.cos(WD.hd)*WD.v*dt;
   WD.x = Math.max(-YX/2 + 1, Math.min(YX/2 + 2.6, WD.x)); WD.y = Math.max(-2 + 1, Math.min(YY - 2 - 1, WD.y));
   WD.trac.position.set(WD.x, WD.y, 0); WD.trac.rotation.z = WD.hd; WD.wheels.forEach(w => { w.piv.rotation.z = w.front ? df : 0; w.w.rotation.x += WD.v*dt/w.r; });
