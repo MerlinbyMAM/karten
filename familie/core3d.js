@@ -110,6 +110,8 @@ export function startFamily(cfg){
     THREE = await import('three'); ctx.THREE = THREE;
     ray = new THREE.Raycaster(); clock = new THREE.Clock();
     root = new THREE.Group(); ctx.root = root;
+    // AR-Maßstab ohne Kartengröße: Handyhöhe über dem Tisch (≈ 42 cm beim Spielen) ist das Metermaß – Kartenformat (13×18, A4 …) egal
+    ctx.upm = (grp) => { const g = grp || root; g.updateMatrixWorld(true); const c = g.worldToLocal(ctx.camera.getWorldPosition(new THREE.Vector3())); return Math.max(.6, Math.abs(c.z))/.42; };
     const tl = new THREE.TextureLoader();
     ctx.tex = (src) => { const t = tl.load(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
     ctx.sprite = (src, w, h, opt = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: ctx.tex(src), transparent: true, depthWrite: false, ...opt })); return m; };

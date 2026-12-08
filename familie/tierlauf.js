@@ -310,7 +310,7 @@ export function addTierlauf(game, opt){
     if(!TL.g0){ if(C.level) C.level(TL.LV); C.root.updateMatrixWorld(true); const P = W.parent;
       const A0 = P.worldToLocal(W.localToWorld(TL.pos.clone())), cam = P.worldToLocal(C.camera.getWorldPosition(new T.Vector3()));
       let vx = A0.x - cam.x, vy = A0.y - cam.y; const l = Math.hypot(vx, vy); if(l < .3){ vx = 0; vy = 1; } else { vx /= l; vy /= l; }
-      const lenR = (opt.arLen || 3.6)*(opt.arSize || SZ), D = Math.max(l, 7 + 1.2*lenR);   // Kartenbreiten (≈ 11,5 cm)
+      const um = C.upm ? C.upm(P) : 1/.115, lenR = (opt.arLen || 3.6)*.115*um*(opt.arSize || SZ), D = Math.max(l, .8*um + 1.2*lenR);   // in Metern (Handyhöhe als Maß), nicht in Kartenbreiten
       const A1 = new T.Vector3(cam.x + vx*D, cam.y + vy*D, 0); A0.z = 0;
       const dl = new T.Vector3(vx, vy, 0).applyQuaternion(W.quaternion.clone().invert()), away = Math.atan2(dl.x, dl.z);
       TL.g0 = { A0, A1, u0: W.scale.x, u1: lenR/SZ, away, dist: A0.distanceTo(A1) }; TL.yaw0 = TL.yaw; }

@@ -1,8 +1,8 @@
 // Elli – „Für mein Schwesterherz“: die getigerte Katze unterm Christbaum.
 // Spiele: Kugeln retten (die Katze stupst die gedruckten Kugeln an, festhalten oder auffangen),
 //         Katze streicheln (Schnurr-o-Meter), Kätzchen suchen (lugt hinter Geschenken, Sessel, Fensterbank hervor).
-import { startFamily } from '../core3d.js?v=7';
-import { addTierlauf, addRaumModus } from '../tierlauf.js?v=10';
+import { startFamily } from '../core3d.js?v=8';
+import { addTierlauf, addRaumModus } from '../tierlauf.js?v=11';
 const A = await (await fetch('assets.json?v=1')).json();
 const COL = { rot: 0xc8202a, gold: 0xe0b040, gruen: 0x1f6f66, silber: 0xd8d8e0 };
 const N = (f) => 440 * Math.pow(2, (f - 69) / 12);

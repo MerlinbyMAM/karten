@@ -2,7 +2,7 @@
 // Kamera-AR: Start auf der Karte; verliert die Kamera die Karte, fliegt er per Lagesensor weiter durch den Raum (Handy + iPad).
 // Raum-Modus (Android/WebXR): Karte auf dem Tisch antippen, dann frei im Raum fliegen.
 // Ohne Kamera: Ansicht aus Pilotensicht am Rand des Flugfelds.
-import { startFamily } from '../core3d.js?v=7';
+import { startFamily } from '../core3d.js?v=8';
 const A = await (await fetch('assets.json?v=3')).json();
 const IW = 1152;
 let T, S = {}, C;
@@ -442,7 +442,8 @@ function placeCam(dt){ if(!S.cam || !C.camera) return; const cam = C.camera, roo
 function arPlace(){ const FG = S.FG, root = S.LV; if(C.level) C.level(S.LV); C.root.updateMatrixWorld(true);
   const cam = root.worldToLocal(C.camera.getWorldPosition(new T.Vector3()));
   let vx = -cam.x, vy = -cam.y; const l = Math.hypot(vx, vy); if(l < .4){ vx = 0; vy = 1; } else { vx /= l; vy /= l; }   // Blickrichtung über die Karte (Kamera senkrecht darüber: Kartenoberkante)
-  const k = Math.max(2.2, Math.min(3.5, (cam.z || 3.5)*.7)), th = Math.atan2(vy, vx) - Math.PI/2, PIL = new T.Vector3(0, -2.5, 0);   // Pilot steht vor der großen Piste (Mitte ≈ 6,7 Einheiten × Raumfaktor ≈ 2 m weit weg)
+  const k = .29*C.upm(root),   // Flugwelt-Einheit ≈ 29 cm, gemessen an der Handyhöhe – unabhängig vom Kartenformat
+         th = Math.atan2(vy, vx) - Math.PI/2, PIL = new T.Vector3(0, -2.5, 0);   // Pilot steht vor der großen Piste (Mitte ≈ 6,7 Einheiten × Raumfaktor ≈ 2 m weit weg)
   FG.scale.setScalar(k); FG.rotation.set(0, 0, th); FG.position.set(cam.x, cam.y, 0).sub(PIL.multiplyScalar(k).applyAxisAngle(new T.Vector3(0, 0, 1), th)); FG.updateMatrixWorld(true); S.arK = k; }
 // nächster Punkt der „eigenen“ Piste (Ziellandung: große Piste, sonst Kartenpiste)
 function homeRW(){ if(!S.pos) return null; if(S.mode === 'landung' || C.ar){ const R = S.bigRW; return new T.Vector3(Math.max(R.x - R.L/2, Math.min(R.x + R.L/2, S.pos.x)), R.y, 0); }
