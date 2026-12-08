@@ -467,7 +467,7 @@ function loaderUpdate(dt){
   if(c1.pen > 0 && c1.pen >= c0.pen && !c1.kind?.startsWith('rand') && pushPals(c1.hits, TL.x - old.x, TL.y - old.y)){ TL.v *= Math.pow(.25, dt); loaderPose(); c1 = contacts(); if(S.t - (S.pushT || -9) > .35){ S.pushT = S.t; C.sfx.noise(.25, .08, 260); } }
   if(c1.pen > 0 && c1.pen >= c0.pen){ TL.x = old.x; TL.y = old.y; TL.h = old.h; TL.v *= -.15; loaderPose(); if(!c0.pen) hitKind = c1.kind; c1 = contacts(); }
   // Stufe 2: Arm heben/senken, Teleskop
-  TL.boom = Math.max(-.3, Math.min(1.15, TL.boom - ex(K.ry)*.42*dt)); TL.ext = Math.max(0, Math.min(3.6, TL.ext + ex(K.rx)*.9*dt));
+  TL.boom = Math.max(-.3, Math.min(1.15, TL.boom + ex(K.ry)*.42*dt)); TL.ext = Math.max(0, Math.min(3.6, TL.ext + ex(K.rx)*.9*dt));
   loaderPose();
   if(forkFrame().F.z < .015){ TL.boom = Math.max(TL.boom, old.boom); TL.ext = old.ext; loaderPose(); if(forkFrame().F.z < .015){ TL.boom = old.boom; loaderPose(); } }
   const c2 = contacts(); if(c2.pen > c1.pen){ TL.boom = old.boom; TL.ext = old.ext; loaderPose(); if(!c1.pen) hitKind = hitKind || c2.kind; }
@@ -477,7 +477,7 @@ function loaderUpdate(dt){
   // Gabel leuchtet grün, wenn sie auf Höhe einer Palette steht und gerade darauf zeigt; rot bei falscher Höhe
   TL.forkM.emissive.setHex(engage || ready ? 0x1fa53a : hitKind === 'gabel' ? 0x8a1010 : TL.carry ? 0x6a5a10 : 0x000000);
   // Aufnehmen: Gabel tief genug drin und anheben
-  if(!TL.carry && engage){ const dist = (engage.x - F.x)*d.x + (engage.y - F.y)*d.y; if(dist > PAL.L/2 - .15 && dist < FORK.L + .05 && K.ry < -.05){ TL.carry = engage; engage.off = dist - .6; engage.dh = engage.h - TL.h; engage.dz = engage.z - fz; engage.lifted = false; C.sfx.tone(180, .15, 'triangle', .12); C.sfx.noise(.15, .12, 500); C.toast('Palette drauf!', 700); } }
+  if(!TL.carry && engage){ const dist = (engage.x - F.x)*d.x + (engage.y - F.y)*d.y; if(dist > PAL.L/2 - .15 && dist < FORK.L + .05 && K.ry > .05){ TL.carry = engage; engage.off = dist - .6; engage.dh = engage.h - TL.h; engage.dz = engage.z - fz; engage.lifted = false; C.sfx.tone(180, .15, 'triangle', .12); C.sfx.noise(.15, .12, 500); C.toast('Palette drauf!', 700); } }
   // Absetzen: getragene Palette sitzt auf Boden/Stapel auf
   if(TL.carry){ const p = TL.carry, sup = supportUnder(p); if(p.z > sup.top + .04) p.lifted = true; if(p.lifted && p.z <= sup.top + .003){ p.z = sup.top; TL.carry = null; p.base = sup.sup; settle(p, sup); } }
   // Paletten zeichnen + umfallende
