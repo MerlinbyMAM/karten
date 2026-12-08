@@ -1,4 +1,4 @@
-// Spindler-Weihnachtsfeier – „Weihnachts-Baustelle“
+// Spindler-Weihnachtsfeier – „Weihnachts-Spindlerei“
 // Spiel 1: Bagger-Profi – du sitzt im Führerhaus eines 5-t-Baggers, gräbst am Sandberg und belädst die langsam vorbeifahrenden Lkw.
 // Spiel 2: Teleskoplader – ferngesteuert wie ein RC-Modell von außen: Geschenk-Paletten aufnehmen und zum Weihnachtsturm stapeln.
 // AR: Bagger – das Führerhaus sitzt genau dort, wo das Handy ist; Tisch (oder Boden) = Baustellenboden, Sandberg und Lkw stehen im Raum.
@@ -521,7 +521,7 @@ const game = {
   found(ctx){ ctx.gyroM0 = null; }
 };
 window.__G = game;
-const cfg = { id: 'spindler', title: 'Weihnachts-Baustelle', sub: 'Frohe Weihnachten vom Spindler-Team! Neun Spiele rund um unseren Alltag: Theke, Werkstatt, Mietpark, Bagger, Lader, Mähroboter, Winterdienst und Christbaum fällen.', emoji: '🚜🎄🌻',
+const cfg = { id: 'spindler', title: 'Weihnachts-Spindlerei', sub: 'Frohe Weihnachten vom Spindler-Team! Neun Spiele rund um unseren Alltag: Theke, Werkstatt, Mietpark, Bagger, Lader, Mähroboter, Winterdienst und Christbaum fällen.', emoji: '🚜🎄🌻',
   accent: '#f3d08b', button: '#237435', bg: '#0b1a14', sky: '#0e1d36', ovA: 'rgba(20,70,40,.93)', ovB: 'rgba(5,14,10,.97)', v: 1, karte: 'karte.jpg?v=2', lay: true, freeAnchor: true, snow: true,
   melody: [[392, 1], [523, .75], [523, .25], [523, 1.5], [587, .5], [659, .75], [659, .25], [659, 1.5], [659, .5], [587, .5], [659, .5], [698, 1], [494, 1], [587, 1], [523, 1], [0, 2]],
   modes: [ { id: 'bagger', icon: '🚜', name: 'Bagger-Profi', desc: 'Du sitzt im Führerhaus: Sand vom Berg graben und die vorbeifahrenden Lkw beladen – 6 Lkw, jeder will voll werden.' },
