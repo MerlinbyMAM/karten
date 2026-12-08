@@ -57,7 +57,7 @@ function fir(p, x, y, s = 1, lights = false){ const g = new T.Group(); g.positio
   return g; }
 // Raycast auf eine Liste von Objekten
 const shown = o => { while(o){ if(o.visible === false) return false; o = o.parent; } return true; };
-function hits(p, objs){ return p && p.raycaster ? p.raycaster.intersectObjects(objs, true).filter(x => shown(x.object) && !(x.object.userData.cleared) && !(partOf(x.object) && partOf(x.object).userData.cleared)) : []; }
+function hits(p, objs){ return p && p.raycaster ? p.raycaster.intersectObjects(objs, true).filter(x => shown(x.object) && !x.object.userData.skin && !(x.object.userData.cleared) && !(partOf(x.object) && partOf(x.object).userData.cleared)) : []; }
 function hitList(p, objs){ const h = hits(p, objs); return h.length ? h[0] : null; }
 function partOf(o){ while(o && !(o.userData && o.userData.part)) o = o.parent; return o; }
 // AR: Szene vor den Spieler auf den Tisch stellen. s = wie viele echte Meter ein Modellmeter ist; focus = Punkt der Szene, der vor dem Spieler liegen soll; d = Abstand in echten Metern
@@ -118,7 +118,7 @@ function buildSaege(){ const D = { type: 'saege', root: new T.Group(), parts: {}
     const lk = new T.Group(); lk.position.set(x, 0, z); lk.rotation.y = -a; ch.add(lk); box(.016, .02, .01, tm, 0, 0, 0, lk); const tooth = box(.012, .018, .012, tm, .002, 0, .008, lk); tooth.rotation.y = .6; D.teeth.push(tooth); }
   const hitK = box(.6, .05, .11, new T.MeshBasicMaterial({ visible: false }), 0, 0, 0, ch); D.chainHit = hitK;
   const gr = box(.07, .03, .035, blk, -.08, -.135, .2, g); mkPart(gr, 'griff'); const rope = cyl(.004, .012, M(0xdddddd), -.08, -.115, .2, g, 'y'); D.rope = rope;
-  D.parts = collect(g); D.fuel = 1; return D; }
+  D.parts = collect(g); D.fuel = 1; geraetSkin(D); return D; }
 function buildMaeher(){ const D = { type: 'maeher', root: new T.Group(), parts: {} }, g = D.root, red = M(0xb3202a, { roughness: .4 }), blk = M(0x1d1f21, { roughness: .7 }), steel = M(0xc2c8cc, { metalness: .8, roughness: .3 });
   const tilt = grp(null, g); D.tilt = tilt;   // kippt um die Hinterachse
   const deck = new T.Mesh(new T.CylinderGeometry(.27, .29, .1, 28), red); deck.rotation.x = Math.PI/2; deck.position.z = .14; tilt.add(deck); mkPart(deck, 'geraet');
@@ -141,7 +141,7 @@ function buildMaeher(){ const D = { type: 'maeher', root: new T.Group(), parts: 
   // Unterseite: Messer + Grasklumpen
   const ms = grp('messer', tilt, 0, 0, .085); box(.44, .05, .008, steel, 0, 0, 0, ms); mkPart(ms, 'messer', V3(0, 0, -.12)); D.blade = ms;
   D.clumps = []; for(let i = 0; i < 7; i++){ const a = i/7*Math.PI*2, c = new T.Mesh(new T.SphereGeometry(.05, 8, 6), M(0x3f7a2a, { roughness: 1 })); c.scale.set(1.2, 1, .45); c.position.set(Math.cos(a)*.18, Math.sin(a)*.18, .1); tilt.add(c); mkPart(c, 'gras'); D.clumps.push(c); }
-  D.parts = collect(g); return D; }
+  D.parts = collect(g); geraetSkin(D); return D; }
 function buildRobot(){ const D = { type: 'robot', root: new T.Group(), parts: {} }, g = D.root, wh = M(0xf1f3f1, { roughness: .3 }), grn = M(0x237435, { roughness: .4 }), blk = M(0x1d1f21, { roughness: .7 }), steel = M(0xc2c8cc, { metalness: .8, roughness: .3 });
   const flip = grp(null, g); D.flip = flip; const sh = new T.Mesh(new T.SphereGeometry(.3, 24, 12, 0, Math.PI*2, 0, Math.PI/2), wh); sh.scale.set(1.15, .9, .42); sh.rotation.x = Math.PI/2; sh.position.z = .08; flip.add(sh); mkPart(sh, 'geraet');
   box(.5, .4, .06, grn, 0, 0, .07, flip); const dp = box(.12, .08, .02, M(0x101418), 0, -.05, .2, flip); mkPart(dp, 'display'); const led = glow(0x40ff70, .06, flip); led.position.set(.04, -.05, .215); D.led = led;
@@ -150,7 +150,41 @@ function buildRobot(){ const D = { type: 'robot', root: new T.Group(), parts: {}
   const disc = grp(null, flip, 0, -.02, .02); cyl(.11, .012, steel, 0, 0, 0, disc, 'z'); D.disc = disc; D.blades = [];
   for(let i = 0; i < 3; i++){ const a = i*Math.PI*2/3, b = box(.05, .015, .004, M(0x8a6a3a), Math.cos(a)*.1, Math.sin(a)*.1, -.008, disc); b.rotation.z = a; mkPart(b, 'klinge'); D.blades.push(b); }
   D.wgrass = []; for(const w of D.wheels) for(let i = 0; i < 3; i++){ const c = new T.Mesh(new T.TorusGeometry(.098, .016, 6, 14), M(0x3f7a2a, { roughness: 1 })); c.rotation.y = Math.PI/2; c.position.copy(w.position); c.position.x += (i - 1)*.016; c.scale.setScalar(1 + i*.03); flip.add(c); mkPart(c, 'radgras'); D.wgrass.push(c); }
-  D.parts = collect(g); return D; }
+  D.parts = collect(g); geraetSkin(D); return D; }
+
+// ---------- Echte 3D-Geräte (Grok-Bild → MakerLab Meshy 7.1 → Blender, 40k Dreiecke) ----------
+// Die Meshy-Hülle ist nur Optik; die antippbaren Teile (Deckel, Kerze, Griff, Kette …) bleiben eigene Teile und sitzen auf der Hülle.
+const GSK = { ready: false, pend: [] }, GHOST = () => new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+const SKINDEF = {
+  saege: { files: ['geraete/Kettensaege.glb'], rz: Math.PI, s: .566, p: [.22, 0, .228] },
+  maeher: { files: ['geraete/Rasenmaeher_Koerper.glb', 'geraete/Rasenmaeher_Holm.glb'], rz: -Math.PI/2, s: .643, p: [0, -.311, .553] },
+  robot: { files: ['geraete/Maehroboter.glb'], rz: Math.PI/2, s: .43, p: [0, 0, .18] } };
+async function loadSkins(){ try{ const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); const ld = new GLTFLoader();
+    for(const [k, d] of Object.entries(SKINDEF)){ d.scenes = await Promise.all(d.files.map(f => ld.loadAsync(f).then(r => r.scene))); }
+    GSK.ready = true; GSK.pend.splice(0).forEach(geraetSkin); }catch(e){ console.warn('Geräte-Modelle nicht geladen', e); } }
+function skinMesh(sc, d, parent){ const g = new T.Group(); g.rotation.set(Math.PI/2, 0, 0); const o = new T.Group(); o.rotation.z = d.rz; o.scale.setScalar(d.s); o.position.set(...d.p); parent.add(o); o.add(g); const c = sc.clone(true);
+  c.traverse(m => { if(m.isMesh){ m.castShadow = true; m.userData.skin = true; } }); g.add(c); return o; }
+function setHome(o, x, y, z){ o.position.set(x, y, z); if(o.userData.home) o.userData.home.copy(o.position); }
+function geraetSkin(D){ if(!GSK.ready){ GSK.pend.push(D); return; } if(D.skinned) return; D.skinned = true; const d = SKINDEF[D.type]; if(!d) return;
+  const ghostParts = { body: 1, geraet: 1, schwert: 1 }, keep = new Set();
+  // was sichtbar bleibt: alle Teile (außer Hülle), Kette, Messer, Gras, Klingen
+  D.root.traverse(o => { const pt = o.userData && o.userData.part; if(pt && !ghostParts[pt]) o.traverse(q => keep.add(q)); });
+  if(D.disc) D.disc.traverse(q => keep.add(q)); if(D.rope) keep.add(D.rope);
+  D.root.traverse(o => { if(!(o.isMesh || o.isSprite) || keep.has(o)) return; const pt = partOf(o); if(pt && ghostParts[pt.userData.part]){ o.material = GHOST(); return; } o.visible = false; });
+  const P = n => (D.parts[n] || [])[0];
+  if(D.type === 'saege'){ skinMesh(d.scenes[0], d, D.root);
+    setHome(P('tankDeckel'), -.135, .06, .325); setHome(P('oelDeckel'), .1, -.07, .325); setHome(P('haube'), 0, 0, .335); setHome(P('kerze'), -.03, .03, .31); setHome(P('stecker'), -.03, .03, .345); setHome(P('filter'), .01, -.03, .315);
+    setHome(P('griff'), -.08, -.18, .2); P('kette').scale.x = .93; }
+  if(D.type === 'maeher'){ skinMesh(d.scenes[0], d, D.tilt); skinMesh(d.scenes[1], d, D.holm);
+    const hb = P('haube'); setHome(hb, 0, -.06, .45); hb.traverse(m => { if(m.isMesh && m.material.color && !m.material.map) m.material = M(0x2a2d30, { roughness: .5 }); });
+    setHome(P('kerze'), .07, -.02, .43); setHome(P('stecker'), .07, -.02, .47); setHome(P('filter'), -.06, -.1, .44); setHome(P('tankDeckel'), .15, .1, .21); setHome(P('oelDeckel'), -.12, .14, .23);
+    setHome(P('messer'), 0, 0, .045); (D.clumps || []).forEach(c => setHome(c, c.position.x, c.position.y, .05));
+    const gr = P('griff'); setHome(gr, .186, -.735, .894); gr.traverse(m => { if(m.isMesh) m.material = GHOST(); }); box(.18, .1, .1, GHOST(), 0, 0, 0, gr); }
+  if(D.type === 'robot'){ skinMesh(d.scenes[0], d, D.flip);
+    const dp = P('display'); setHome(dp, 0, .02, .355); dp.material = GHOST(); dp.scale.set(1.6, 1.8, 1.5); if(D.led) D.led.visible = false;
+    if(D.disc) D.disc.position.z = .04;
+    (D.wgrass || []).forEach((c, k) => { const w = Math.floor(k/3), i = k % 3, sx = w ? .245 : -.245; c.position.set(sx + (i - 1)*.016, .23, .142); c.scale.setScalar((1 + i*.03)*1.45); if(c.userData.home) c.userData.home.copy(c.position); }); }
+  D.parts = collect(D.root); }
 function collect(g){ const P = {}; g.traverse(o => { if(o.userData && o.userData.part){ (P[o.userData.part] = P[o.userData.part] || []).push(o); } }); return P; }
 function animParts(D, dt){ D.root.traverse(o => { const u = o.userData; if(!u || !u.home) return; u.t += ((u.open ? 1 : 0) - u.t)*(1 - Math.exp(-dt*9));
   o.position.copy(u.home); if(u.off) o.position.addScaledVector(u.off, u.t); o.rotation.copy(u.homeR); if(u.rot){ o.rotation.x += u.rot.x*u.t; o.rotation.y += u.rot.y*u.t; o.rotation.z += u.rot.z*u.t; } }); }
@@ -285,6 +319,7 @@ function returnDevice(d){ const c = d.c; L.reps; if(!c || c.state !== 'wartet'){
 function mkDev(type){ return type === 'saege' ? buildSaege() : type === 'maeher' ? buildMaeher() : buildRobot(); }
 // Werkbank
 function nextBench(){ if(L.bench || !L.repQ.length){ if(!L.bench && L.view === 'werk') stepBar(L.mode === 'laden' ? 'Keine Geräte da – zurück an die Theke!' : ''); return; }
+  for(const arr of Object.values(L.trayParts)) for(const o of arr){ o.visible = true; o.userData.cleared = false; o.userData.open = 0; }   // Ablage für jedes Gerät neu bestücken
   const job = L.repQ.shift(), D = mkDev(job.k.dev), fault = job.k.fault; D.root.position.set(11.75, 1.25, .94); D.root.rotation.z = job.k.dev === 'saege' ? 0 : job.k.dev === 'maeher' ? Math.PI : 0; L.W.add(D.root);
   if(fault === 'kette'){ D.teeth.forEach(t => t.rotation.y = -.6); D.chainRev = true; } if(fault === 'filter') D.parts.filter[0].children[0].material.color.setHex(0x3a2c18); if(fault === 'kerze') D.parts.kerze[0].children[0].material.color.setHex(0x2a2a2a);
   if(fault === 'stumpf') D.teeth.forEach(t => t.scale.set(1, 1, .4)); if(fault !== 'gras' && D.clumps) D.clumps.forEach(c => c.visible = false); if(fault !== 'robot' && D.wgrass) D.wgrass.forEach(c => c.visible = false); if(fault === 'robot') D.blades.forEach(b => b.material = M(0x6a4a2a));
@@ -332,7 +367,9 @@ function benchMove(p){ const b = L.bench; if(!b || L.view !== 'werk') return; co
   if(b.swiping && st && st[1] === 'swipe'){ const h = hitList(p, [b.dev.chainHit]); if(h){ const lp = L.W.worldToLocal(h.point.clone()); if(b.lastSw){ b.swipe += lp.distanceTo(b.lastSw); } b.lastSw = lp; if(Math.random() < .5) spark(h.point); if(Math.random() < .25) SFX().noise(.05, .05, 3500);
       const strokes = Math.floor(b.swipe/.3); stepBar(`🔧 Kette schärfen: ${Math.min(6, strokes)}/6`); if(strokes >= 6){ b.swiping = false; b.dev.teeth.forEach(t => t.scale.set(1, 1, 1)); stepDone(); } } }
   if(b.pull && b.phase === 'start'){ const d = Math.hypot(p.cx - b.pull.x, p.cy - b.pull.y), tt = performance.now() - b.pull.t; if(b.dev.rope) b.dev.rope.scale.y = 1 + d*.6; if(d > 110){ b.pull = null; if(b.dev.rope) b.dev.rope.scale.y = 1; if(tt < 650){ startRun(); } else { C.toast('Schneller ziehen! 💪', 900); SFX().tone(90, .2, 'sawtooth', .05); } } } }
-function benchUp(){ const b = L.bench; if(!b) return; b.holding = false; b.swiping = false; b.lastSw = null; if(b.pull){ b.pull = null; if(b.dev.rope) b.dev.rope.scale.y = 1; } }
+function benchUp(){ const b = L.bench; if(!b) return; const st = b.phase === 'rep' ? F[b.fault].steps[b.step] : null;
+  if(st && st[1] === 'fill' && b.holding){ b.holding = false; if(b.level >= .72 && b.level <= .9){ SFX().tone(520, .12, 'triangle', .06); C.toast('Ölstand passt! 👍', 900); stepDone(); } else if(b.level < .72) C.toast('Noch zu wenig – nochmal halten', 1000); }
+  b.holding = false; b.swiping = false; b.lastSw = null; if(b.pull){ b.pull = null; if(b.dev.rope) b.dev.rope.scale.y = 1; } }
 function wrong(nm){ const b = L.bench; b.err++; L.score -= 10; C.toast(`Das ist ${NAMES[nm] || nm} 😉`, 900); SFX().tone(240, .12, 'triangle', .04); }
 function act(name, part){ const b = L.bench, D = b.dev;
   if(name === 'kette'){ D.teeth.forEach(t => t.rotation.y = .6); D.chainRev = false; SFX().noise(.2, .08, 1200); return; }
@@ -615,7 +652,7 @@ const G = {
   fall: { W: () => FB.W, start: fallStart, update: fallUpdate, down: fallDown, move: fallMove, up: fallUp, sticks: '' },
   winter: { W: () => WD.W, start: winterStart, update: winterUpdate, sticks: 'both' } };
 return {
-  init(ctx){ buildShop(); buildGarden(); buildMiet(); buildWald(); buildWinter(); window.__SP = { L, R, P, FB, WD, F, KUNDEN, nextBench }; },
+  init(ctx){ loadSkins(); buildShop(); buildGarden(); buildMiet(); buildWald(); buildWinter(); window.__SP = { L, R, P, FB, WD, F, KUNDEN, nextBench }; },
   has: m => !!G[m], sticks: m => G[m] ? G[m].sticks : 'both', all: () => Object.values(G).map(g => g.W()),
   start(m, ctx){ for(const g of Object.values(G)) g.W().visible = false; allOff(); if(!ctx.ar){ for(const g of Object.values(G)){ const W = g.W(); W.scale.setScalar(1); W.position.set(0, 0, 0); W.rotation.set(0, 0, 0); } }
     const indoor = m === 'laden' || m === 'theke' || m === 'werk'; C.scene.fog = indoor ? null : S.fogOut; C.root.children.forEach(o => { if(o.isPoints) o.visible = !indoor; }); G[m].start(ctx); },
