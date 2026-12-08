@@ -267,7 +267,7 @@ function baggerStart(ctx){
   for(const s of SAND.p){ SAND.pts.geometry.attributes.position.array[s.i*3 + 2] = -999; SAND.free.push(s.i); } SAND.p = [];
   S.outside = false; driveLabel(); camLabel();
   baggerPose(); if(ctx.ar) baggerCabAR(true);
-  ctx.hint('Du sitzt im Bagger! Linker Knüppel: Stiel vor/zurück und Schwenken. Rechter Knüppel: Ausleger heben/senken und Löffel ankippen. Mit „Fahren“ (oben links) fährst du auf den Ketten. Links liegt der Sandberg – gleich rollen die Lkw ganz langsam von links vorbei. Löffel füllen, rüberschwenken und in die Mulde kippen – Mulde randvoll gibt Bonus!', 10000);
+  ctx.hint('Du sitzt im Bagger! Linker Knüppel: Stiel vor/zurück und Schwenken. Rechter Knüppel: zurückziehen = Ausleger hoch, nach vorn = runter; seitlich Löffel ankippen. Unter „🎮 Hebel“ kannst du alles umbelegen. Mit „Fahren“ (oben links) fährst du auf den Ketten. Links liegt der Sandberg – gleich rollen die Lkw ganz langsam von links vorbei. Löffel füllen, rüberschwenken und in die Mulde kippen – Mulde randvoll gibt Bonus!', 10000);
 }
 function baggerPose(){ B.g.position.set(B.x, B.y, 0); B.g.rotation.z = B.hd; B.UP.rotation.z = B.sw; B.boom.rotation.x = B.a1; B.stick.rotation.x = B.a2; B.bucket.rotation.x = B.a3; B.levers[0].rotation.set(Math.PI/2 - K.ly*.35, K.lx*.35, 0); B.levers[1].rotation.set(Math.PI/2 - K.ry*.35, K.rx*.35, 0); B.g.updateMatrixWorld(true); hydraulics(); }
 const wpos = (o) => B.W.worldToLocal(o.getWorldPosition(new T.Vector3()));
@@ -282,7 +282,7 @@ function tipBlocked(){ const tp = wpos(B.tip), bp = wpos(B.bucket), mc = wpos(B.
 function baggerUpdate(dt){
   const prev = [B.sw, B.a1, B.a2, B.a3], tip0 = wpos(B.tip), hit0 = tipBlocked();
   const inSand = tip0.z < pileH(tip0.x, tip0.y) - .05, rs = inSand ? .55 : 1;   // im Sand geht's schwerer
-  if(S.drive) baggerDrive(dt); else { B.v *= Math.pow(.02, dt); B.w *= Math.pow(.02, dt); B.sw += -ex(K.lx)*.75*dt*(inSand ? .35 : 1); B.a2 = Math.max(-2.65, Math.min(-.5, B.a2 - ex(K.ly)*.8*dt*rs)); } B.a1 = Math.max(-.55, Math.min(1.08, B.a1 - ex(K.ry)*.55*dt*rs)); B.a3 = Math.max(-2.45, Math.min(.85, B.a3 + ex(K.rx)*1.3*dt*rs));
+  if(S.drive) baggerDrive(dt); else { B.v *= Math.pow(.02, dt); B.w *= Math.pow(.02, dt); B.sw += -ex(K.lx)*.75*dt*(inSand ? .35 : 1); B.a2 = Math.max(-2.65, Math.min(-.5, B.a2 - ex(K.ly)*.8*dt*rs)); } B.a1 = Math.max(-.55, Math.min(1.08, B.a1 + ex(K.ry)*.55*dt*rs));   // wie im echten Bagger: Hebel nach hinten = Ausleger hoch B.a3 = Math.max(-2.45, Math.min(.85, B.a3 + ex(K.rx)*1.3*dt*rs));
   baggerPose();
   // Boden drückt zurück: Löffel gleitet am Boden entlang statt hängen zu bleiben (Ausleger hebt sich von selbst ein wenig)
   const lowZ = () => Math.min(wpos(B.tip).z, wpos(B.bucket).z, wpos(B.mouthC).z); for(let i = 0; i < 16 && lowZ() < -.01 && B.a1 < 1.08; i++){ B.a1 += .01; baggerPose(); }
