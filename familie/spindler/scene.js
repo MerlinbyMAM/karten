@@ -4,6 +4,8 @@
 // AR: Bagger – das Führerhaus sitzt genau dort, wo das Handy ist; Tisch (oder Boden) = Baustellenboden, Sandberg und Lkw stehen im Raum.
 //     Teleskoplader – der Hof liegt vor dir auf Tischhöhe, Lader in RC-Größe (gut 50 cm lang). Verliert die Kamera die Karte, führt der Lagesensor weiter.
 import { startFamily } from '../core3d.js?v=8';
+import { setupSpiele } from './spiele.js?v=1';
+let SP = null;   // weitere Spiele (Theke, Werkstatt, Mähroboter, Mietpark, Fallkerb, Winterdienst)
 let T, C, S = { game: null };
 const GREEN = 0x237435, GOLD = 0xf3d08b, WHITE = 0xf1f3f1, YELLOW = 0xf2b40a;
 let LOGO = null;   // Spindler-Logo (Sonnenblume mit Zahnrädern) als Bild, für Schild, Maschinen und Lkw
@@ -36,9 +38,9 @@ function stick(el, side){
 }
 stick(document.getElementById('stL'), 'l'); stick(document.getElementById('stR'), 'r');
 const ex = v => Math.sign(v)*Math.min(1, Math.abs(v)*1.05)**1.8;   // feinfühlig um die Mitte
-function ui(on){ for(const id of ['stL', 'stR', 'camBtn']) document.getElementById(id).style.display = on ? 'block' : 'none';
-  document.getElementById('camBtn').style.display = on && !(C && C.ar && S.game === 'lader') ? 'block' : 'none';
-  document.getElementById('steerBtn').style.display = on && S.game === 'lader' ? 'block' : 'none'; document.getElementById('modeBtn').style.display = on && S.game === 'bagger' ? 'block' : 'none'; document.getElementById('fillBar').style.display = on && S.game === 'bagger' ? 'block' : 'none'; }
+function ui(on){ const g = S.game, sp = SP && SP.has(g), st = sp ? SP.sticks(g) : 'both', set = (id, v) => document.getElementById(id).style.display = v ? 'block' : 'none';
+  set('stL', on && (st === 'both' || st === 'left')); set('stR', on && st === 'both'); set('camBtn', on && !sp && !(C && C.ar && g === 'lader'));
+  set('steerBtn', on && g === 'lader'); set('modeBtn', on && g === 'bagger'); set('fillBar', on && g === 'bagger'); if(!on && SP) SP.hide(); }
 function labels(l, r){ document.querySelector('#stL b').textContent = l; document.querySelector('#stR b').textContent = r; }
 function camLabel(){ const b = document.getElementById('camBtn'); if(S.game === 'bagger') b.textContent = S.outside ? '🪟 Einsteigen' : '🎥 Außenansicht'; else b.textContent = '🎥 Ansicht: ' + LCAMS[S.lcam || 0]; }
 function steerLabel(){ document.getElementById('steerBtn').textContent = '🛞 Lenkung: ' + STEER[S.steer || 0].name; }
@@ -479,8 +481,8 @@ let eng = null;
 function engine(){ const AC = C.sfx.audio(); if(!eng){ const o = AC.createOscillator(), o2 = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(), hy = AC.createOscillator(), hg = AC.createGain(), hf = AC.createBiquadFilter();
     o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g); g.connect(AC.destination);
     hy.type = 'sawtooth'; hf.type = 'bandpass'; hf.Q.value = 6; hf.frequency.value = 900; hg.gain.value = 0; hy.connect(hf); hf.connect(hg); hg.connect(AC.destination); o.start(); o2.start(); hy.start(); eng = { o, o2, g, hy, hg }; }
-  const on = C.running, a = Math.min(1, Math.abs(K.lx) + Math.abs(K.ly) + Math.abs(K.rx) + Math.abs(K.ry)), t = AC.currentTime;
-  eng.o.frequency.setTargetAtTime(38 + a*22 + (S.game === 'lader' ? Math.abs(TL.v)*8 : Math.abs(B.v)*14 + Math.abs(B.w)*8), t, .2); eng.o2.frequency.setTargetAtTime(19 + a*11, t, .2); eng.g.gain.setTargetAtTime(on ? .05 + a*.035 : 0, t, .2);
+  const on = C.running && ['bagger', 'lader', 'winter'].includes(S.game), a = Math.min(1, Math.abs(K.lx) + Math.abs(K.ly) + Math.abs(K.rx) + Math.abs(K.ry)), t = AC.currentTime;
+  eng.o.frequency.setTargetAtTime(38 + a*22 + (S.game === 'lader' ? Math.abs(TL.v)*8 : S.game === 'winter' ? Math.abs(SP && window.__SP ? window.__SP.WD.v || 0 : 0)*8 : Math.abs(B.v)*14 + Math.abs(B.w)*8), t, .2); eng.o2.frequency.setTargetAtTime(19 + a*11, t, .2); eng.g.gain.setTargetAtTime(on ? .05 + a*.035 : 0, t, .2);
   eng.hy.frequency.setTargetAtTime(180 + a*120, t, .1); eng.hg.gain.setTargetAtTime(on ? Math.max(0, Math.abs(K.rx) + Math.abs(K.ry) + (S.game === 'bagger' ? Math.abs(K.lx) + Math.abs(K.ly) : 0) - .1)*.012 : 0, t, .15); }
 function blink(t){ for(const g of S.chains){ const k = g.userData.k || 0; g.material.opacity = .45 + .55*Math.max(0, Math.sin(t*3 + k*1.7)); } }
 function hud(){ C.hud(`🚚 <b>${Math.min(S.spawned, S.nTr)}</b>/${S.nTr}`, `<b>${S.kg.toLocaleString('de-DE')}</b> kg`); }
@@ -492,7 +494,8 @@ function finish(){ if(!C.running) return; ui(false); C.sfx.win();
 const game = {
   async init(ctx){ C = ctx; T = ctx.THREE; await logoReady; window.__S = S; window.__K = K; window.__B = B; window.__TL = TL; window.__PH = PH; window.__pileH = pileH; window.__contacts = contacts; S.chains = [];
     const LV = new T.Group(); S.LV = LV; ctx.root.add(LV);
-    baggerInit(ctx); loaderInit(ctx);
+    baggerInit(ctx); loaderInit(ctx); S.fogOut = ctx.scene.fog;
+    SP = setupSpiele({ T, C, S, K, M, box, cyl, rod, glow, canvasTex, logoTex, lightChain, blobShadow, scenery, ex, labels, ui, B, TL }); SP.init(ctx);
     try{ const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js'); const pm = new T.PMREMGenerator(ctx.renderer); ctx.scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; if('environmentIntensity' in ctx.scene) ctx.scene.environmentIntensity = .55; }catch(e){ console.warn(e); }
     if(!ctx.ar){ ctx.scene.background = new T.Color(0x0e1d36); ctx.camera.far = 400; ctx.camera.updateProjectionMatrix(); const sun = new T.DirectionalLight(0xbfd6ff, .7); sun.position.set(-3, 4, 6); ctx.root.add(sun); }
     // Vorschau im Menü: Bagger von außen
@@ -500,26 +503,36 @@ const game = {
     if(!ctx.ar) ctx.root.children.forEach(c => { if(c.isMesh && c.material && c.material.map && Math.abs(c.position.z + .001) < 1e-6) c.visible = false; }); },
   idle(dt, t){ blink(t); if(!C.ar && S.game){ S.look = { yaw: Math.sin(t*.15)*.6, pitch: 0 }; S.outside = true; S.drag = true; if(S.game === 'bagger') baggerCam(dt); else loaderCam(dt); S.drag = false; } engine(); },
   start(mode, ctx){ S.game = mode; B.W.visible = mode === 'bagger'; TL.W.visible = mode === 'lader'; S.look = { yaw: 0, pitch: 0 };
+    if(SP.has(mode)){ for(const W of SP.all()) W.visible = false; if(!ctx.ar) S.LV.scale.setScalar(.12); S.t = 0; K.lx = K.ly = K.rx = K.ry = 0; SP.start(mode, ctx); ui(true); return; }
+    for(const W of SP.all()) W.visible = false; ctx.scene.fog = S.fogOut; ctx.root.children.forEach(o => { if(o.isPoints) o.visible = true; });
     if(!ctx.ar){ S.LV.scale.setScalar(.12); B.W.scale.setScalar(1); TL.W.scale.setScalar(1); B.W.position.set(0, 0, 0); TL.W.position.set(0, 0, 0); B.W.rotation.set(0, 0, 0); TL.W.rotation.set(0, 0, 0); }
     if(mode === 'bagger') baggerStart(ctx); else loaderStart(ctx); ui(true); },
   update(dt, t, ctx){ S.t += dt; blink(t);
+    if(SP.has(S.game)){ SP.update(S.game, dt, t, ctx); if(ctx.ar && ctx.level) ctx.level(S.LV, dt); engine(); return; }
     if(S.game === 'bagger'){ baggerUpdate(dt); if(!ctx.ar) baggerCam(dt); else if(!S.outside) baggerCabAR(false); }
     else { loaderUpdate(dt); if(!ctx.ar) loaderCam(dt); }
     if(ctx.ar && ctx.level) ctx.level(S.LV, dt); engine(); },
   // Umsehen im Führerhaus: mit dem Finger wischen (ohne Kamera)
-  down(p){ S.drag = { x: p.cx, y: p.cy, yaw: (S.look || {}).yaw || 0, pitch: (S.look || {}).pitch || 0 }; },
-  move(p){ if(!S.drag || !S.drag.x && S.drag.x !== 0) return; S.look = { yaw: S.drag.yaw - (p.cx - S.drag.x)*.006, pitch: Math.max(-.7, Math.min(.6, S.drag.pitch + (p.cy - S.drag.y)*.004)) }; },
-  up(){ S.drag = null; },
-  lost(ctx){ if(!ctx.running) return false; if(ctx.gyroHold && ctx.gyroHold()){ ctx.hint(S.game === 'bagger' ? '🚜 Dreh dich mit dem Handy – du sitzt mitten im Bagger' : '🏗️ Raum-Modus: der Hof bleibt, wo er ist', 2500); return true; } return false; },
+  down(p){ if(SP.has(S.game)) return SP.down(S.game, p); S.drag = { x: p.cx, y: p.cy, yaw: (S.look || {}).yaw || 0, pitch: (S.look || {}).pitch || 0 }; },
+  move(p){ if(SP.has(S.game)) return SP.move(S.game, p); if(!S.drag || !S.drag.x && S.drag.x !== 0) return; S.look = { yaw: S.drag.yaw - (p.cx - S.drag.x)*.006, pitch: Math.max(-.7, Math.min(.6, S.drag.pitch + (p.cy - S.drag.y)*.004)) }; },
+  up(p){ if(SP.has(S.game)) return SP.up(S.game, p); S.drag = null; },
+  lost(ctx){ if(!ctx.running) return false; if(ctx.gyroHold && ctx.gyroHold()){ ctx.hint(S.game === 'bagger' ? '🚜 Dreh dich mit dem Handy – du sitzt mitten im Bagger' : S.game === 'lader' ? '🏗️ Raum-Modus: der Hof bleibt, wo er ist' : '🎄 Raum-Modus: alles bleibt, wo es ist', 2500); return true; } return false; },
   pose(m, ctx){ return ctx.gyroPose ? ctx.gyroPose(m) : false; },
   found(ctx){ ctx.gyroM0 = null; }
 };
 window.__G = game;
-const cfg = { id: 'spindler', title: 'Weihnachts-Baustelle', sub: 'Frohe Weihnachten vom Spindler-Team! Steig in den Bagger und belade die Lkw – oder stapel mit dem Teleskoplader den Geschenke-Turm.', emoji: '🚜🎄🌻',
+const cfg = { id: 'spindler', title: 'Weihnachts-Baustelle', sub: 'Frohe Weihnachten vom Spindler-Team! Neun Spiele rund um unseren Alltag: Theke, Werkstatt, Mietpark, Bagger, Lader, Mähroboter, Winterdienst und Christbaum fällen.', emoji: '🚜🎄🌻',
   accent: '#f3d08b', button: '#237435', bg: '#0b1a14', sky: '#0e1d36', ovA: 'rgba(20,70,40,.93)', ovB: 'rgba(5,14,10,.97)', v: 1, karte: 'karte.jpg?v=2', lay: true, freeAnchor: true, snow: true,
   melody: [[392, 1], [523, .75], [523, .25], [523, 1.5], [587, .5], [659, .75], [659, .25], [659, 1.5], [659, .5], [587, .5], [659, .5], [698, 1], [494, 1], [587, 1], [523, 1], [0, 2]],
   modes: [ { id: 'bagger', icon: '🚜', name: 'Bagger-Profi', desc: 'Du sitzt im Führerhaus: Sand vom Berg graben und die vorbeifahrenden Lkw beladen – 6 Lkw, jeder will voll werden.' },
-           { id: 'lader', icon: '🏗️', name: 'Teleskoplader – Weihnachtsturm', desc: 'Ferngesteuert wie ein RC-Modell: Geschenk-Paletten aufnehmen und auf dem goldenen Feld so hoch wie möglich stapeln.' } ],
+           { id: 'lader', icon: '🏗️', name: 'Teleskoplader – Weihnachtsturm', desc: 'Ferngesteuert wie ein RC-Modell: Geschenk-Paletten aufnehmen und auf dem goldenen Feld so hoch wie möglich stapeln.' },
+           { id: 'laden', icon: '🕛', name: 'Samstag, 11:55 Uhr', desc: 'Theke und Werkstatt gleichzeitig: nervige Kunden bedienen, ihre Geräte reparieren und bis 12 Uhr zurückgeben.' },
+           { id: 'theke', icon: '🧾', name: 'Nervige Kunden', desc: '„Natürlich habe ich getankt!“ – antworte freundlich, kompetent … oder frech. Kostet aber Sterne.' },
+           { id: 'werk', icon: '🔧', name: 'Meisterwerkstatt', desc: 'Fehler finden, Teile tauschen, Kette richtig herum drauf – und Probestart!' },
+           { id: 'miet', icon: '🔍', name: 'Mietpark-Rückgabe', desc: '„Der war schon so!“ – finde alle Schäden an Bagger, Lader und Mäher.' },
+           { id: 'maeh', icon: '🤖', name: 'Mähroboter-Chaos', desc: 'Rasen mähen, Igel und Blumen verschonen, rechtzeitig zur Ladestation.' },
+           { id: 'fall', icon: '🌲', name: 'Fallkerb', desc: 'Christbäume fällen – die Spitze muss genau auf dem Anhänger landen.' },
+           { id: 'winter', icon: '❄️', name: 'Winterdienst', desc: 'Den Hof räumen, bevor um 7 Uhr die ersten Kunden kommen.' } ],
   game };
 const ctx = startFamily(cfg);
 new MutationObserver(() => { const open = ['menu', 'res'].some(id => document.getElementById(id).style.display === 'flex'); if(open) ui(false); }).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['style'] });
