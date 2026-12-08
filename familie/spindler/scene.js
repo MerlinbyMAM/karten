@@ -4,7 +4,7 @@
 // AR: Bagger – das Führerhaus sitzt genau dort, wo das Handy ist; Tisch (oder Boden) = Baustellenboden, Sandberg und Lkw stehen im Raum.
 //     Teleskoplader – der Hof liegt vor dir auf Tischhöhe, Lader in RC-Größe (gut 50 cm lang). Verliert die Kamera die Karte, führt der Lagesensor weiter.
 import { startFamily } from '../core3d.js?v=8';
-import { setupSpiele } from './spiele.js?v=7';
+import { setupSpiele } from './spiele.js?v=8';
 let SP = null;   // weitere Spiele (Theke, Werkstatt, Mähroboter, Mietpark, Fallkerb, Winterdienst)
 let T, C, S = { game: null };
 const GREEN = 0x237435, GOLD = 0xf3d08b, WHITE = 0xf1f3f1, YELLOW = 0xf2b40a;

@@ -617,7 +617,8 @@ function snowMesh(){ const g = WD.mesh.geometry, pa = g.attributes.position, co 
 function winterUpdate(dt, ctx){ WD.t += dt;
   // Fahren (Vorderradlenkung)
   const tv = -ex(K.ly)*4.2; const load = WD.load || 0, drag = Math.max(.5, 1 - load*.5); WD.v += (tv*drag - WD.v)*(1 - Math.exp(-dt*2)); WD.steer += (ex(K.lx) - WD.steer)*(1 - Math.exp(-dt*5));
-  if(K.ry > .5) WD.bladeUp = true; if(K.ry < -.5) WD.bladeUp = false;   // wie Bagger/Lader: Hebel zurück = Schild hoch WD.blade.position.z += ((WD.bladeUp ? .55 : .02) - WD.blade.position.z)*(1 - Math.exp(-dt*6));
+  if(K.ry > .5) WD.bladeUp = true; if(K.ry < -.5) WD.bladeUp = false;   // wie Bagger/Lader: Hebel zurück = Schild hoch
+  WD.blade.position.z += ((WD.bladeUp ? .55 : .02) - WD.blade.position.z)*(1 - Math.exp(-dt*6));
   const df = -WD.steer*.6, wb = 1.65; WD.hd += WD.v*Math.tan(df)/wb*dt; WD.x += -Math.sin(WD.hd)*WD.v*dt; WD.y += Math.cos(WD.hd)*WD.v*dt;
   WD.x = Math.max(-YX/2 + 1, Math.min(YX/2 + 2.6, WD.x)); WD.y = Math.max(-2 + 1, Math.min(YY - 2 - 1, WD.y));
   WD.trac.position.set(WD.x, WD.y, 0); WD.trac.rotation.z = WD.hd; WD.wheels.forEach(w => { w.piv.rotation.z = w.front ? df : 0; w.w.rotation.x += WD.v*dt/w.r; });
