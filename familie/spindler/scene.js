@@ -4,7 +4,7 @@
 // AR: Bagger – das Führerhaus sitzt genau dort, wo das Handy ist; Tisch (oder Boden) = Baustellenboden, Sandberg und Lkw stehen im Raum.
 //     Teleskoplader – der Hof liegt vor dir auf Tischhöhe, Lader in RC-Größe (gut 50 cm lang). Verliert die Kamera die Karte, führt der Lagesensor weiter.
 import { startFamily } from '../core3d.js?v=8';
-import { setupSpiele } from './spiele.js?v=1';
+import { setupSpiele } from './spiele.js?v=2';
 let SP = null;   // weitere Spiele (Theke, Werkstatt, Mähroboter, Mietpark, Fallkerb, Winterdienst)
 let T, C, S = { game: null };
 const GREEN = 0x237435, GOLD = 0xf3d08b, WHITE = 0xf1f3f1, YELLOW = 0xf2b40a;
@@ -21,6 +21,9 @@ const css = `.stk{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom))
 #camBtn{left:50%;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%)}
 #steerBtn,#modeBtn{left:12px;top:calc(96px + env(safe-area-inset-top))}
 #mapBtn{right:12px;top:calc(96px + env(safe-area-inset-top))}
+#forkUI{position:fixed;right:12px;bottom:calc(190px + env(safe-area-inset-bottom));z-index:7;display:none;grid-template-columns:repeat(2,58px);gap:6px;touch-action:none}
+#forkUI button{height:46px;border-radius:14px;border:1px solid #fff6;background:#0009;color:#fff;font:600 13px system-ui;line-height:1.05;touch-action:none;user-select:none;-webkit-user-select:none}
+#forkUI button.on{background:#237435;border-color:#9dffb4}#forkUI span{grid-column:1/3;text-align:center;font:600 11px system-ui;color:#fff;opacity:.85;text-shadow:0 1px 3px #000}
 #mapP{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:#000a}
 #mapP>div{background:#13261c;border:1px solid #9dffb455;border-radius:18px;padding:16px 16px 12px;width:min(92vw,420px);color:#fff;font:15px system-ui;box-shadow:0 10px 40px #000c}
 #mapP h3{margin:0 0 4px;font-size:18px}#mapP p{margin:0 0 10px;opacity:.75;font-size:13px}
@@ -32,7 +35,7 @@ const css = `.stk{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom))
 #fillBar span{position:absolute;left:0;right:0;top:-18px;text-align:center;font:600 11px system-ui;text-shadow:0 1px 3px #000}`;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 document.body.insertAdjacentHTML('beforeend', `<div class="stk l" id="stL"><b></b><i></i></div><div class="stk r" id="stR"><b></b><i></i></div>
-<button class="sbtn" id="camBtn">🎥 Außenansicht</button><button class="sbtn" id="steerBtn">🛞 Allrad</button><button class="sbtn" id="modeBtn">⛏️ Arbeiten</button><button class="sbtn" id="mapBtn">🎮 Hebel</button><div id="mapP"><div></div></div><div id="fillBar"><span>Löffel</span><div></div></div>`);
+<button class="sbtn" id="camBtn">🎥 Außenansicht</button><button class="sbtn" id="steerBtn">🛞 Allrad</button><button class="sbtn" id="modeBtn">⛏️ Arbeiten</button><button class="sbtn" id="mapBtn">🎮 Hebel</button><div id="forkUI"><span>Gabel</span><button data-k="shift" data-v="-1">◀<br>schieben</button><button data-k="shift" data-v="1">▶<br>schieben</button><button data-k="spread" data-v="-1">▶◀<br>enger</button><button data-k="spread" data-v="1">◀▶<br>weiter</button></div><div id="mapP"><div></div></div><div id="fillBar"><span>Löffel</span><div></div></div>`);
 const K = { lx: 0, ly: 0, rx: 0, ry: 0 }, RAW = { lx: 0, ly: 0, rx: 0, ry: 0 };
 // ---------- Hebelbelegung frei wählbar (je Spiel gespeichert) ----------
 // Logische Achsen lx/ly/rx/ry (so lesen die Spiele) ← physische Hebelachse, optional umgekehrt ('-ry')
@@ -56,7 +59,7 @@ stick(document.getElementById('stL'), 'l'); stick(document.getElementById('stR')
 const ex = v => Math.sign(v)*Math.min(1, Math.abs(v)*1.05)**1.8;   // feinfühlig um die Mitte
 function ui(on){ const g = S.game, sp = SP && SP.has(g), st = sp ? SP.sticks(g) : 'both', set = (id, v) => document.getElementById(id).style.display = v ? 'block' : 'none';
   const us = usedSides(), any = st === 'both' || st === 'left'; set('stL', on && any && us.has('l')); set('stR', on && any && us.has('r')); set('mapBtn', on && any); if(!on){ const P = document.getElementById('mapP'); if(P) P.style.display = 'none'; } set('camBtn', on && !sp && !(C && C.ar && g === 'lader'));
-  set('steerBtn', on && g === 'lader'); set('modeBtn', on && g === 'bagger'); set('fillBar', on && g === 'bagger'); if(!on && SP) SP.hide(); }
+  set('steerBtn', on && g === 'lader'); document.getElementById('forkUI').style.display = on && g === 'lader' ? 'grid' : 'none'; set('modeBtn', on && g === 'bagger'); set('fillBar', on && g === 'bagger'); if(!on && SP) SP.hide(); }
 function labels(l, r){ const pv = (str, sym) => { const m = (str || '').match(new RegExp(sym + '\\s*([^·]+)')); return m ? m[1].trim() : ''; };
   const g = S.game; if(NAMES._g !== g){ NAMES = { _g: g }; loadMap(); } Object.assign(NAMES, { ly: pv(l, '↕'), lx: pv(l, '↔'), ry: pv(r, '↕'), rx: pv(r, '↔') }); drawLabels(); }
 function drawLabels(){ const side = sd => { const parts = []; for(const [ph, sym] of [[sd + 'y', '↕'], [sd + 'x', '↔']]){ const a = AX.find(q => srcOf(q) === ph && NAMES[q]); if(a) parts.push(sym + ' ' + NAMES[a] + ((MAP[a] || '')[0] === '-' ? ' ⇄' : '')); } return parts.join(' · '); };
@@ -77,6 +80,10 @@ function mapPanel(){ const P = document.getElementById('mapP'), box = P.firstEle
     if(p === 'swap') for(const a of AX){ const m = MAP[a], neg = m[0] === '-', src = neg ? m.slice(1) : m; MAP[a] = (neg ? '-' : '') + (src[0] === 'l' ? 'r' : 'l') + src[1]; }
     saveMap(); remap(); drawLabels(); mapPanel(); }));
   P.style.display = 'flex'; }
+const FK = { spread: 0, shift: 0 };
+document.querySelectorAll('#forkUI button').forEach(b => { const on = e => { e.preventDefault(); e.stopPropagation(); FK[b.dataset.k] = +b.dataset.v; b.classList.add('on'); try{ b.setPointerCapture(e.pointerId); }catch(_){} }, off = e => { e.stopPropagation(); FK[b.dataset.k] = 0; b.classList.remove('on'); };
+  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off); b.addEventListener('contextmenu', e => e.preventDefault()); });
+document.getElementById('forkUI').addEventListener('pointerdown', e => e.stopPropagation());
 document.getElementById('mapBtn').addEventListener('pointerdown', e => { e.stopPropagation(); mapPanel(); });
 document.getElementById('mapP').addEventListener('pointerdown', e => e.stopPropagation());
 function camLabel(){ const b = document.getElementById('camBtn'); if(S.game === 'bagger') b.textContent = S.outside ? '🪟 Einsteigen' : '🎥 Außenansicht'; else b.textContent = '🎥 Ansicht: ' + LCAMS[S.lcam || 0]; }
@@ -282,7 +289,8 @@ function tipBlocked(){ const tp = wpos(B.tip), bp = wpos(B.bucket), mc = wpos(B.
 function baggerUpdate(dt){
   const prev = [B.sw, B.a1, B.a2, B.a3], tip0 = wpos(B.tip), hit0 = tipBlocked();
   const inSand = tip0.z < pileH(tip0.x, tip0.y) - .05, rs = inSand ? .55 : 1;   // im Sand geht's schwerer
-  if(S.drive) baggerDrive(dt); else { B.v *= Math.pow(.02, dt); B.w *= Math.pow(.02, dt); B.sw += -ex(K.lx)*.75*dt*(inSand ? .35 : 1); B.a2 = Math.max(-2.65, Math.min(-.5, B.a2 - ex(K.ly)*.8*dt*rs)); } B.a1 = Math.max(-.55, Math.min(1.08, B.a1 + ex(K.ry)*.55*dt*rs));   // wie im echten Bagger: Hebel nach hinten = Ausleger hoch B.a3 = Math.max(-2.45, Math.min(.85, B.a3 + ex(K.rx)*1.3*dt*rs));
+  if(S.drive) baggerDrive(dt); else { B.v *= Math.pow(.02, dt); B.w *= Math.pow(.02, dt); B.sw += -ex(K.lx)*.75*dt*(inSand ? .35 : 1); B.a2 = Math.max(-2.65, Math.min(-.5, B.a2 - ex(K.ly)*.8*dt*rs)); } B.a1 = Math.max(-.55, Math.min(1.08, B.a1 + ex(K.ry)*.55*dt*rs));   // wie im echten Bagger: Hebel nach hinten = Ausleger hoch
+  B.a3 = Math.max(-2.45, Math.min(.85, B.a3 + ex(K.rx)*1.3*dt*rs));
   baggerPose();
   // Boden drückt zurück: Löffel gleitet am Boden entlang statt hängen zu bleiben (Ausleger hebt sich von selbst ein wenig)
   const lowZ = () => Math.min(wpos(B.tip).z, wpos(B.bucket).z, wpos(B.mouthC).z); for(let i = 0; i < 16 && lowZ() < -.01 && B.a1 < 1.08; i++){ B.a1 += .01; baggerPose(); }
@@ -360,7 +368,8 @@ const YARD = { x: 17, y0: -13, y1: 19 }, FORK = { L: 2.7, lat: .462 };   // Gabe
 const STEER = [ { id: 'allrad', name: 'Allrad' }, { id: 'hund', name: 'Hundegang' }, { id: 'vorne', name: 'Vorderrad' }, { id: 'hinten', name: 'Hinterrad' } ];
 function buildLoader(){
   const g = new T.Group(), body = M(YELLOW, { roughness: .35, metalness: .15 }), blk = M(0x1b1e20, { roughness: .8 }), steel = M(0xa6aeb4, { metalness: .8, roughness: .3 }), boomM = M(0xe7ecef, { roughness: .4, metalness: .2 });
-  box(1.3, 2.9, .36, body, 0, -.75, .74, g); box(1.1, 1.5, .26, body, 0, 1.45, .5, g);   // Rahmen vorne abgesenkt: freie Sicht auf die Gabel box(.95, 2.0, .55, body, .62, -1.1, 1.25, g); box(.85, .05, .3, M(0x2b2f31), .62, -2.12, 1.28, g); box(1.5, .25, .26, blk, 0, 2.2, .45, g); box(1.5, .3, .35, blk, 0, -2.2, .78, g);
+  box(1.3, 2.9, .36, body, 0, -.75, .74, g); box(1.1, 1.5, .26, body, 0, 1.45, .5, g);   // Rahmen vorne abgesenkt: freie Sicht auf die Gabel
+  box(.95, 2.0, .55, body, .62, -1.1, 1.25, g); box(.85, .05, .3, M(0x2b2f31), .62, -2.12, 1.28, g); box(1.5, .25, .26, blk, 0, 2.2, .45, g); box(1.5, .3, .35, blk, 0, -2.2, .78, g);
   for(const sx of [-1, 1]) for(const y of [1.45, -1.45]){ const fe = new T.Mesh(new T.CylinderGeometry(.72, .72, .56, 20, 1, true, -Math.PI/2, Math.PI), M(YELLOW, { side: T.DoubleSide })); fe.rotation.z = Math.PI/2; fe.position.set(sx*1.02, y, .62); g.add(fe); } S.chains.push(...lightChain(g, [[-.95, 2.3, 1.0], [.95, 2.3, 1.0]], 8, .12));
   // Kabine links
   const cab = new T.Group(); cab.position.set(-.52, -.15, 1.05); g.add(cab); const fr = M(0x15191b);
@@ -384,8 +393,8 @@ function buildLoader(){
   const cm = M(0x2b2f31); box(2.3, .1, .12, cm, -.3, .25, -.1, car); box(2.3, .1, .1, cm, -.3, .25, -.62, car); box(.08, .1, .62, cm, -1.43, .25, -.36, car); box(.08, .1, .62, cm, .83, .25, -.36, car); box(.5, .1, .14, cm, -.3, .2, .02, car);
   for(let i = -4; i <= 4; i++) box(.05, .06, .55, cm, -.3 + i*.27, .26, -.36, car);   // Gitter am Gabelträger
   TL.forks = new T.Group(); TL.forks.position.set(-.3, .3, -.98); car.add(TL.forks); TL.forkM = M(0x24282b, { metalness: .4, roughness: .45, emissive: 0x000000 });
-  for(const fx of [-FORK.lat, FORK.lat]){ box(.24, FORK.L, .1, TL.forkM, fx, FORK.L/2, 0, TL.forks); box(.24, .1, .55, TL.forkM, fx, 0, .27, TL.forks);
-    const tip = new T.Mesh(new T.ConeGeometry(.08, .16, 4), TL.forkM); tip.rotation.x = -Math.PI/2; tip.position.set(fx, FORK.L + .05, 0); TL.forks.add(tip); }
+  TL.tines = []; for(const sd of [-1, 1]){ const tg = new T.Group(); tg.position.x = sd*FORK.lat; TL.forks.add(tg); TL.tines.push(tg); box(.24, FORK.L, .1, TL.forkM, 0, FORK.L/2, 0, tg); box(.24, .1, .55, TL.forkM, 0, 0, .27, tg);
+    const tip = new T.Mesh(new T.ConeGeometry(.08, .16, 4), TL.forkM); tip.rotation.x = -Math.PI/2; tip.position.set(0, FORK.L + .05, 0); tg.add(tip); }
   // Hubzylinder
   TL.cyl = { a: rod(M(0x2b2f31), .09), b: rod(M(0xe8eef2, { metalness: 1, roughness: .15 }), .05) }; g.add(TL.cyl.a); g.add(TL.cyl.b);
   const lt = logoTex(512, 128, 'SPINDLER', null, '#1b1e20'); for(const sx of [1, -1]){ const lg = new T.Mesh(new T.PlaneGeometry(1.5, .38), new T.MeshBasicMaterial({ map: lt, transparent: true })); lg.rotation.set(Math.PI/2, sx*Math.PI/2, 0); lg.position.set(sx*.66, .3, .85); g.add(lg); }
@@ -416,14 +425,16 @@ function loaderInit(ctx){
 }
 const PAL_START = [[-10, -3, .2], [-9, 7, 1.4], [-1.5, 14, .1], [9, -8, 1.57], [13, 1, .5], [-12, -10, -.3]];
 function loaderStart(ctx){
-  Object.assign(TL, { x: 0, y: -4, h: 0, v: 0, steer: 0, boom: -.05, ext: 0, carry: null });
+  Object.assign(TL, { x: 0, y: -4, h: 0, v: 0, steer: 0, boom: -.05, ext: 0, carry: null, spread: FORK.lat, shift: 0 }); tinePose();
   TL.pals.forEach((p, i) => { const [x, y, h] = PAL_START[i]; Object.assign(p, { x, y, z: 0, h, fall: 0, onGoal: false }); p.g.visible = true; p.g.rotation.set(0, 0, h); p.g.position.set(x, y, 0); });
   S.t = 0; S.limit = 300; S.score = 0; S.drops = 0; S.best = 0; S.towerN = 0;
-  labels('↕ Fahren · ↔ Lenken', '↕ Arm heben · ↔ Teleskop'); S.lcam = 0; S.chase = null; S.lk = null; camLabel(); steerLabel();
+  labels('↕ Fahren · ↔ Lenken', '↕ Arm heben · ↔ Teleskop'); FK.spread = FK.shift = 0; S.lcam = 0; S.chase = null; S.lk = null; camLabel(); steerLabel();
   if(ctx.ar) loaderPlace(); loaderPose();
   ctx.hint('Teleskoplader: Gabel runter, bis sie grün leuchtet, gerade in die Palette fahren, anheben – und aufs goldene Feld „Weihnachtsturm“ stapeln. Oben links wechselst du die Lenkung (Allrad, Hundegang, vorne, hinten), oben in der Mitte die Ansicht.', 11000);
 }
-function forkFrame(){ TL.g.updateMatrixWorld(true); const F = TL.W.worldToLocal(TL.forks.getWorldPosition(new T.Vector3())); const d = new T.Vector3(-Math.sin(TL.h), Math.cos(TL.h), 0); return { F, d }; }
+function forkFrame(){ TL.g.updateMatrixWorld(true); const a = TL.W.worldToLocal(TL.tines[0].getWorldPosition(new T.Vector3())), b = TL.W.worldToLocal(TL.tines[1].getWorldPosition(new T.Vector3()));
+  const F = a.clone().add(b).multiplyScalar(.5), d = new T.Vector3(-Math.sin(TL.h), Math.cos(TL.h), 0), e = b.clone().sub(a).setZ(0), lat = e.length()/2; e.normalize(); return { F, d, e, lat }; }
+function tinePose(){ TL.tines[0].position.x = TL.shift - TL.spread; TL.tines[1].position.x = TL.shift + TL.spread; }
 function loaderPose(){ const g = TL.g; g.position.set(TL.x, TL.y, 0); g.rotation.z = TL.h; TL.boomG.rotation.x = TL.boom; TL.inner.position.y = TL.ext; TL.carr.rotation.x = -TL.boom;
   TL.wheels.forEach(w => { w.piv.rotation.z = w.front ? (TL.df || 0) : (TL.dr || 0); });
   g.updateMatrixWorld(true); const A0 = g.worldToLocal(TL.boomG.localToWorld(new T.Vector3(0, 0, 0))).add(new T.Vector3(0, 1.3, -.95)), B0 = g.worldToLocal(TL.boomG.localToWorld(new T.Vector3(0, 1.4, -.2)));
@@ -436,20 +447,20 @@ function overlap(A, Bq){ const ca = corners(A), cb = corners(Bq); for(const r of
 function inRect(r, x, y){ const c = Math.cos(-r.a), s = Math.sin(-r.a), dx = x - r.x, dy = y - r.y; return Math.abs(c*dx - s*dy) <= r.hw && Math.abs(s*dx + c*dy) <= r.hl; }
 function frac(A, Bq){ let n = 0, k = 0; for(let i = 0; i < 7; i++) for(let j = 0; j < 7; j++){ const u = (i/6*2 - 1)*A.hw*.95, v = (j/6*2 - 1)*A.hl*.95, c = Math.cos(A.a), s = Math.sin(A.a); n++; if(inRect(Bq, A.x + c*u - s*v, A.y + s*u + c*v)) k++; } return k/n; }
 const palRect = p => rect(p.x, p.y, PAL.W/2, PAL.L/2, p.h);
-const SLOT = [-.04, .3];   // Einfahröffnung über Palettenunterkante
+const SLOT = [-.04, .3], OPEN = [.2, .72];   // Zinkenmitte quer zur Palettenmitte: zwischen Mittelklotz und Außenklotz   // Einfahröffnung über Palettenunterkante
 function loaderBodyRect(x, y, h){ const c = -Math.sin(h), s = Math.cos(h); return rect(x + c*.05, y + s*.05, 1.3, 2.35, h); }
 function supportUnder(p, skip){ let top = 0, sup = null; const R = palRect(p); for(const q of TL.pals){ if(q === p || q === skip || q.fall || q === TL.carry) continue; if(overlap(R, palRect(q)) && q.z + PAL.H > top){ top = q.z + PAL.H; sup = q; } } return { top, sup }; }
 // Berührungen: Strafwert (0 = frei) + Art; Gabel in der Einfahrtöffnung = „engage“ (erlaubt)
 function contacts(){ let pen = 0, kind = null, engage = null, ready = null; const hits = [];
   if(Math.abs(TL.x) > YARD.x || TL.y < YARD.y0 || TL.y > YARD.y1){ pen += 20; kind = 'rand'; }
   const BR = loaderBodyRect(TL.x, TL.y, TL.h); for(const p of TL.pals){ if(p === TL.carry || p.fall) continue; if(overlap(BR, palRect(p))){ pen += 10; kind = kind || 'pal'; hits.push(p); } }
-  const { F, d } = forkFrame(), fz = F.z;
-  for(const p of TL.pals){ if(p === TL.carry || p.fall) continue; const R = palRect(p); let n = 0; for(let k = 0; k <= 8; k++){ const s = k/8*FORK.L; for(const lat of [-FORK.lat, FORK.lat]){ if(inRect(R, F.x + d.x*s - d.y*lat, F.y + d.y*s + d.x*lat)) n++; } }
-    const ax = Math.abs(Math.cos(TL.h - p.h)), lat = Math.abs((p.x - F.x)*-d.y + (p.y - F.y)*d.x), inSlot = fz > p.z + SLOT[0] && fz < p.z + SLOT[1], aligned = ax > .955 && lat < .5;
+  const { F, d, e, lat: fl } = forkFrame(), fz = F.z;
+  for(const p of TL.pals){ if(p === TL.carry || p.fall) continue; const R = palRect(p); let n = 0; for(let k = 0; k <= 8; k++){ const s = k/8*FORK.L; for(const sd of [-1, 1]){ if(inRect(R, F.x + d.x*s + e.x*sd*fl, F.y + d.y*s + e.y*sd*fl)) n++; } }
+    const ax = Math.abs(Math.cos(TL.h - p.h)), inSlot = fz > p.z + SLOT[0] && fz < p.z + SLOT[1], ok = sd => { const q = Math.abs((F.x + e.x*sd*fl - p.x)*e.x + (F.y + e.y*sd*fl - p.y)*e.y); return q > OPEN[0] && q < OPEN[1]; }, offs = [-1, 1].map(sd => (F.x + e.x*sd*fl - p.x)*e.x + (F.y + e.y*sd*fl - p.y)*e.y), aligned = ax > .955 && offs[0]*offs[1] < 0 && ok(-1) && ok(1);
     if(!n){ const dist = (p.x - F.x)*d.x + (p.y - F.y)*d.y; if(aligned && inSlot && dist > 0 && dist < 4.5) ready = p; continue; }
     if(fz > p.z + PAL.H + .02 || fz < p.z - .1) continue;
     if(aligned && inSlot){ engage = p; continue; }
-    pen += n; kind = kind || 'gabel'; hits.push(p); }
+    pen += n; kind = kind || (inSlot && ax > .955 ? 'klotz' : 'gabel'); hits.push(p); }
   if(TL.carry){ const R = palRect(TL.carry); for(const q of TL.pals){ if(q === TL.carry || q.fall) continue; if(overlap(R, palRect(q)) && TL.carry.z < q.z + PAL.H - .08 && TL.carry.z + PAL.H > q.z + .05){ pen += 10; kind = kind || 'stapel'; } } }
   return { pen, kind, engage, ready, F, d, hits }; }
 function loaderUpdate(dt){
@@ -471,8 +482,12 @@ function loaderUpdate(dt){
   loaderPose();
   if(forkFrame().F.z < .015){ TL.boom = Math.max(TL.boom, old.boom); TL.ext = old.ext; loaderPose(); if(forkFrame().F.z < .015){ TL.boom = old.boom; loaderPose(); } }
   const c2 = contacts(); if(c2.pen > c1.pen){ TL.boom = old.boom; TL.ext = old.ext; loaderPose(); if(!c1.pen) hitKind = hitKind || c2.kind; }
+  // Gabel: Zinkenabstand (nicht mit Last) und Seitenschub
+  if(FK.spread || FK.shift){ const os = TL.spread, oh = TL.shift, cA = contacts();
+    if(!TL.carry) TL.spread = Math.max(.3, Math.min(1.0, TL.spread + FK.spread*.35*dt)); TL.shift = Math.max(-.35, Math.min(.35, TL.shift + FK.shift*.35*dt)); tinePose(); loaderPose();
+    const cB = contacts(); if(cB.pen > cA.pen){ TL.spread = os; TL.shift = oh; tinePose(); loaderPose(); } else if(S.t - (S.fkT || -9) > .12){ S.fkT = S.t; C.sfx.tone(320, .06, 'sine', .03); } }
   if(hitKind && S.t - (S.bumpT || -9) > .7){ S.bumpT = S.t; C.sfx.noise(.2, .3, 250); C.sfx.tone(80, .18, 'square', .1);
-    C.toast(hitKind === 'gabel' ? 'Gabel auf Höhe der Palette!' : hitKind === 'rand' ? 'Hof zu Ende' : hitKind === 'stapel' ? 'Vorsicht, Stapel!' : 'Rums!', 900); }
+    C.toast(hitKind === 'klotz' ? 'Zinken treffen die Klötze – Gabelabstand/Seitenschub anpassen!' : hitKind === 'gabel' ? 'Gabel auf Höhe der Palette!' : hitKind === 'rand' ? 'Hof zu Ende' : hitKind === 'stapel' ? 'Vorsicht, Stapel!' : 'Rums!', 900); }
   const { F, d, engage, ready } = contacts(); const fz = F.z;
   // Gabel leuchtet grün, wenn sie auf Höhe einer Palette steht und gerade darauf zeigt; rot bei falscher Höhe
   TL.forkM.emissive.setHex(engage || ready ? 0x1fa53a : hitKind === 'gabel' ? 0x8a1010 : TL.carry ? 0x6a5a10 : 0x000000);
@@ -503,7 +518,7 @@ function pushPals(hits, dx, dy){ const l = Math.hypot(dx, dy); if(!hits.length |
   for(const p of mv){ const R = palRect(p); if(Math.abs(p.x) > YARD.x + 1 || p.y < YARD.y0 - 1 || p.y > YARD.y1 + 1) { undo(); return false; }
     for(const q of TL.pals){ if(mv.includes(q) || q.fall || q === TL.carry) continue; if(overlap(R, palRect(q)) && q.z < p.z + PAL.H - .05 && q.z + PAL.H > p.z + .05){ undo(); return false; } } }
   return true; }
-function forkIn(ps){ const { F, d } = forkFrame(); for(const p of ps){ if(F.z > p.z + PAL.H + .02 || F.z < p.z - .1) continue; const R = palRect(p); for(let k = 0; k <= 8; k++){ const s = k/8*FORK.L; for(const lat of [-FORK.lat, FORK.lat]) if(inRect(R, F.x + d.x*s - d.y*lat, F.y + d.y*s + d.x*lat)) return true; } } return false; }
+function forkIn(ps){ const { F, d, e, lat: fl } = forkFrame(); for(const p of ps){ if(F.z > p.z + PAL.H + .02 || F.z < p.z - .1) continue; const R = palRect(p); for(let k = 0; k <= 8; k++){ const s = k/8*FORK.L; for(const sd of [-1, 1]) if(inRect(R, F.x + d.x*s + e.x*sd*fl, F.y + d.y*s + e.y*sd*fl)) return true; } } return false; }
 function settle(p, sup){ C.sfx.tone(120, .12, 'triangle', .14); C.sfx.noise(.12, .15, 400);
   if(sup.sup){ const f = frac(palRect(p), palRect(sup.sup)); if(f < .55){ // kippt herunter
       const dx = p.x - sup.sup.x, dy = p.y - sup.sup.y, l = Math.hypot(dx, dy) || 1; p.fx = dx/l*1.8; p.fy = dy/l*1.8; p.fs = Math.sign(dx*Math.cos(p.h) + dy*Math.sin(p.h)) || 1; p.fall = .001; S.drops++; C.toast('Umgekippt! 💥', 1100); return; } } }
@@ -544,7 +559,7 @@ function finish(){ if(!C.running) return; ui(false); C.sfx.win();
   else { const pts = (S.best || 0)*1000 + (S.towerN >= 6 ? Math.round(Math.max(0, S.limit - S.t)*10) : 0) - S.drops*200; const b = C.best('lader', Math.max(0, pts));
     C.end('🏗️🎁', S.towerN >= 6 ? 'Turm fertig!' : 'Zeit um!', `Weihnachtsturm: <b>${S.best || 0}</b> Paletten hoch${S.drops ? ` · ${S.drops}× umgekippt` : ''}<br>Punkte: <b>${Math.max(0, pts)}</b> · Bestleistung: <b>${b}</b><br><br>Stapeln können wir – feiern auch! Frohe Weihnachten vom Spindler-Team! 🌻`); } }
 const game = {
-  async init(ctx){ C = ctx; T = ctx.THREE; await logoReady; window.__S = S; window.__K = K; window.__RAW = RAW; window.__remap = remap; window.__B = B; window.__TL = TL; window.__PH = PH; window.__pileH = pileH; window.__contacts = contacts; S.chains = [];
+  async init(ctx){ C = ctx; T = ctx.THREE; await logoReady; window.__S = S; window.__K = K; window.__RAW = RAW; window.__FK = FK; window.__ff = forkFrame; window.__remap = remap; window.__B = B; window.__TL = TL; window.__PH = PH; window.__pileH = pileH; window.__contacts = contacts; S.chains = [];
     const LV = new T.Group(); S.LV = LV; ctx.root.add(LV);
     baggerInit(ctx); loaderInit(ctx); S.fogOut = ctx.scene.fog;
     SP = setupSpiele({ T, C, S, K, M, box, cyl, rod, glow, canvasTex, logoTex, lightChain, blobShadow, scenery, ex, labels, ui, B, TL }); SP.init(ctx);

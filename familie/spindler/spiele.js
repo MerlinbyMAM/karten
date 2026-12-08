@@ -133,7 +133,10 @@ function buildMaeher(){ const D = { type: 'maeher', root: new T.Group(), parts: 
   const oil = cyl(.024, .05, M(0xf2b40a), -.12, .15, .23, tilt, 'z'); mkPart(oil, 'oelDeckel', V3(0, 0, .14), V3(0, 0, 2.5));
   // Holm + Fangkorb
   const holm = grp(null, tilt); D.holm = holm; for(const sx of [-.17, .17]){ const h = cyl(.012, .75, blk, sx, -.5, .45, holm, 'y'); h.rotation.x = .85; } box(.36, .025, .025, blk, 0, -.72, .7, holm);
-  const gr = box(.04, .03, .05, blk, .05, -.68, .66, holm); mkPart(gr, 'griff');
+  const yel = M(0xffc21a, { roughness: .35, emissive: 0x000000 });
+  const gr = grp(null, holm, .07, -.64, .64); mkPart(gr, 'griff'); box(.13, .04, .04, yel, 0, 0, 0, gr); box(.025, .025, .05, yel, 0, .01, -.035, gr);   // T-Griff
+  cyl(.06, .05, M(0x3a3e42), .07, -.07, .33, tilt, 'y');   // Seilzug-Gehäuse am Motor
+  { const A = V3(.07, -.62, .62), Bp = V3(.07, -.1, .34), dv = Bp.clone().sub(A), r2 = new T.Mesh(new T.CylinderGeometry(.006, .006, dv.length(), 6), M(0xf2f2f2)); r2.position.copy(A).add(Bp).multiplyScalar(.5); r2.quaternion.setFromUnitVectors(V3(0, 1, 0), dv.normalize()); holm.add(r2); D.rope2 = r2; }
   box(.32, .26, .2, M(0x2f6a3a, { roughness: .9 }), 0, -.42, .15, holm);
   // Unterseite: Messer + Grasklumpen
   const ms = grp('messer', tilt, 0, 0, .085); box(.44, .05, .008, steel, 0, 0, 0, ms); mkPart(ms, 'messer', V3(0, 0, -.12)); D.blade = ms;
@@ -265,8 +268,8 @@ function ladenUpdate(dt, ctx){ L.t += dt; const m = L.mode;
   if(!ctx.ar) ladenCam(dt);
   if(m === 'laden' && L.t >= L.limit) return ladenEnd('zeit'); if(m === 'theke' && L.served >= L.goal && !L.talking) return ladenEnd(); if(m === 'werk' && L.reps >= L.goal) return ladenEnd(); }
 // Kamera so weit weg, dass die Szene bei jedem Seitenverhältnis (Handy hochkant!) ganz ins Bild passt
-function frame(tg, dir, span, fov){ const asp = C.camera.aspect || 1, vf = fov*Math.PI/180, hf = 2*Math.atan(Math.tan(vf/2)*asp), d = (span/2)/Math.tan(Math.min(hf, vf*1.6)/2); return tg.clone().add(dir.clone().normalize().multiplyScalar(d)); }
-function ladenCam(dt){ const w = L.view === 'werk', tgt = w ? { t: V3(12.15, 1.25, .95), E: frame(V3(12.15, 1.25, .95), V3(0, -1, 1.05), 2.15, 52), f: 52 } : { t: V3(.3, 3.6, 1.3), E: V3(0, (C.camera.aspect || 1) < 1 ? .95 : .15, 1.75), f: Math.min(88, 2*Math.atan(Math.tan(36.5*Math.PI/180)/(C.camera.aspect || 1))*180/Math.PI) };
+function frame(tg, dir, span, fov, aspO){ const asp = aspO || C.camera.aspect || 1, vf = fov*Math.PI/180, hf = 2*Math.atan(Math.tan(vf/2)*asp), d = (span/2)/Math.tan(Math.min(hf, vf*1.6)/2); return tg.clone().add(dir.clone().normalize().multiplyScalar(d)); }
+function ladenCam(dt){ const w = L.view === 'werk', bs = w && L.bench && L.bench.phase === 'start' && L.bench.dev.type === 'maeher' && L.bench.dev.parts.griff, gp = bs ? L.W.worldToLocal(L.bench.dev.parts.griff[0].getWorldPosition(V3())) : null, wt = gp ? V3(12.15, 1.25, .95).lerp(gp, .5) : V3(12.15, 1.25, .95), ca = C.camera.aspect || 1, tgt = w ? { t: wt, E: frame(wt, V3(0, -1, 1.05), gp ? 3.1 : 2.15, 52, Math.max(1, ca)), f: ca < 1 ? Math.min(100, 2*Math.atan(Math.tan(26*Math.PI/180)/ca)*180/Math.PI) : 52 } : { t: V3(.3, 3.6, 1.3), E: V3(0, (C.camera.aspect || 1) < 1 ? .95 : .15, 1.75), f: Math.min(88, 2*Math.atan(Math.tan(36.5*Math.PI/180)/(C.camera.aspect || 1))*180/Math.PI) };
   L.camE = L.camE ? L.camE.lerp(tgt.E, 1 - Math.pow(.004, dt)) : tgt.E.clone(); L.camT = L.camT ? L.camT.lerp(tgt.t, 1 - Math.pow(.004, dt)) : tgt.t.clone(); look(L.W, L.camE, L.camT, tgt.f); }
 function ask(c){ const k = c.k, answers = shuffle(k.a.map(([t, v]) => ({ t, v }))); setMood(c.p, c.mood);
   talk(k.q, '🧑 Kunde' + (k.dev ? ` · bringt einen ${DEVNAME[k.dev]}` : ''), answers, a => { c.mood = Math.max(0, Math.min(1, c.mood + a.v*.28)); setMood(c.p, c.mood); L.served++;
@@ -291,14 +294,17 @@ function diagAsk(){ const b = L.bench; if(!b || b.phase !== 'diag') return; cons
   stepBar(`🔍 ${DEVNAME[dt]}: Was hat das Gerät?`); b.hint = `🔍 ${DEVNAME[dt]}: Was hat das Gerät?`;
   talk(`Der Kunde sagt: ${b.job.k.q}`, '🔍 Diagnose', opts, a => { if(a.f === b.fault){ SFX().catch(); C.toast('Richtig erkannt! 🔍', 900); L.score += 100; b.phase = 'rep'; b.step = 0; b.t = 0; setStep(); }
     else { b.err++; L.score -= 40; SFX().tone(200, .25, 'square', .05); C.toast('Nein – schau nochmal genau hin!', 1100); setTimeout(diagAsk, 900); } }); }
-function setStep(){ const b = L.bench, st = F[b.fault].steps[b.step]; if(!st){ b.phase = 'start'; b.hint = b.dev.type === 'robot' ? '▶ Probelauf: aufs Bedienfeld tippen' : '▶ Probestart: Anwerfgriff schnell wegziehen!'; stepBar(b.hint); gauge(null); return; }
+function setStep(){ const b = L.bench, st = F[b.fault].steps[b.step]; if(!st){ b.phase = 'start'; const D = b.dev; if(D.tilt && D.tiltOn){ D.tiltOn = false; D.tilt.rotation.x = 0; D.tilt.position.set(0, 0, 0); D.holm.visible = true; }
+    b.hint = D.type === 'robot' ? '▶ Probelauf: aufs blinkende Bedienfeld tippen' : D.type === 'maeher' ? '▶ Probestart: gelben Anlasser-Griff am Holm antippen und schnell wegziehen!' : '▶ Probestart: Anwerfgriff schnell wegziehen!'; stepBar(b.hint); gauge(null); startMarker(true); return; }
   b.hint = `🔧 ${b.step + 1}/${F[b.fault].steps.length}: ${st[2]}`; stepBar(b.hint); b.t = 0; b.hold = 0; b.cnt = 0; b.swipe = 0; gauge(st[1] === 'hold' ? 0 : st[1] === 'fill' ? b.level : null, st[1] === 'fill' ? .72 : null, .9); }
 function partsNamed(n){ const b = L.bench; return (b.dev.parts[n] || []).concat(L.trayParts[n] || []); }
 function benchUpdate(dt){ const b = L.bench; b.t += dt; const st = b.phase === 'rep' ? F[b.fault].steps[b.step] : null;
   // Hinweis: nach 6 s blinkt das richtige Teil
   const tgtName = st ? st[0] : b.phase === 'start' ? (b.dev.type === 'robot' ? 'display' : 'griff') : null;
   b.dev.root.traverse(o => { if(o.material && o.material.emissive && o.userData.glowSet) { o.material.emissive.setHex(0); o.userData.glowSet = false; } }); L.tray.traverse(o => { if(o.material && o.material.emissive && o.userData.glowSet){ o.material.emissive.setHex(0); o.userData.glowSet = false; } });
-  if(tgtName && b.t > 6 && L.view === 'werk'){ const on = Math.sin(b.t*8) > 0; for(const p of partsNamed(tgtName)) p.traverse(o => { if(o.material && o.material.emissive){ o.material.emissive.setHex(on ? 0x336622 : 0); o.userData.glowSet = true; } }); }
+  if(L.marker){ L.marker.visible = !!L.markerOn && L.view === 'werk' && !!L.bench && L.bench.phase === 'start'; }
+  if(L.marker && L.marker.visible){ L.marker.position.z = L.marker.userData.z + Math.sin(S.t*6)*.03; L.marker.quaternion.copy(C.camera.quaternion); L.marker.quaternion.premultiply(L.W.getWorldQuaternion(new T.Quaternion()).invert()); }
+  if(tgtName && (b.t > 6 || b.phase === 'start') && L.view === 'werk'){ const on = Math.sin(b.t*8) > 0; for(const p of partsNamed(tgtName)) p.traverse(o => { if(o.material && o.material.emissive){ o.material.emissive.setHex(on ? 0x336622 : 0); o.userData.glowSet = true; } }); }
   if(st && (st[1] === 'hold' || st[1] === 'fill') && b.holding){ const r = st[1] === 'hold' ? .45 : .32; if(st[1] === 'hold'){ b.hold += dt*r; gauge(b.hold); } else { b.level += dt*r; gauge(b.level, .72, .9); }
     if(Math.random() < dt*8) SFX().noise(.08, .03, 500);
     if(st[1] === 'hold' && b.hold >= 1){ b.holding = false; stepDone(); }
@@ -336,12 +342,19 @@ function act(name, part){ const b = L.bench, D = b.dev;
   if(name === 'neuesMesser'){ const m = D.parts.messer[0]; m.visible = true; m.userData.open = 0; m.children[0].material = M(0xe8eef2, { metalness: .9, roughness: .15 }); part.visible = false; return; }
   if(name === 'geraet'){ if(D.tilt){ D.tiltOn = !D.tiltOn; D.tilt.rotation.x = D.tiltOn ? 1.3 : 0; D.tilt.position.set(0, D.tiltOn ? .05 : 0, D.tiltOn ? .3 : 0); D.holm.visible = !D.tiltOn; } if(D.flip){ D.flipOn = !D.flipOn; D.flip.rotation.y = D.flipOn ? Math.PI : 0; D.flip.position.z = D.flipOn ? .22 : 0; } SFX().noise(.15, .1, 250); return; }
   part.userData.open = part.userData.open ? 0 : 1; SFX().tone(part.userData.open ? 520 : 400, .06, 'sine', .04); }
-function startRun(){ const b = L.bench; b.phase = 'run'; b.runT = 2.2; stepBar('🎉 Läuft!'); if(b.dev.type === 'robot'){ const s = SFX(); [880, 1100, 1320].forEach((f, i) => s.tone(f, .1, 'sine', .05, i*.12)); s.noise(1.8, .03, 400); } else motor(2); }
+function tagTex(t){ return canvasTex(512, 128, (x, w, h) => { x.fillStyle = 'rgba(20,30,24,.85)'; x.beginPath(); x.roundRect ? x.roundRect(4, 14, w - 8, h - 28, 40) : x.rect(4, 14, w - 8, h - 28); x.fill(); x.strokeStyle = '#ffd34d'; x.lineWidth = 6; x.stroke(); x.fillStyle = '#ffd34d'; x.font = 'bold 58px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w/2, h/2 + 2); }); }
+function startMarker(on){ const b = L.bench; if(!L.marker){ const m = new T.Group(); L.W.add(m); L.marker = m;
+    const lab = new T.Mesh(new T.PlaneGeometry(.72, .18), new T.MeshBasicMaterial({ map: tagTex('Anlasser ziehen!'), transparent: true, depthTest: false })); lab.position.y = .2; lab.renderOrder = 9; m.add(lab);
+    const ar = new T.Mesh(new T.ConeGeometry(.045, .1, 12), new T.MeshBasicMaterial({ color: 0xffd34d, depthTest: false })); ar.rotation.z = Math.PI; ar.position.y = .06; ar.renderOrder = 9; m.add(ar); L.markerLab = lab; }
+  const m = L.marker; m.visible = false; L.markerOn = false; if(!on || !b) return; const tg = (partsNamed(b.dev.type === 'robot' ? 'display' : 'griff') || [])[0]; if(!tg) return;
+  L.markerLab.material.map = tagTex(b.dev.type === 'robot' ? 'Hier tippen!' : 'Anlasser ziehen!'); L.markerLab.material.needsUpdate = true;
+  b.dev.root.updateMatrixWorld(true); const p = L.W.worldToLocal(tg.getWorldPosition(V3())); m.position.copy(p); m.userData.z = p.z + .05; L.markerOn = true; }
+function startRun(){ startMarker(false); const b = L.bench; b.phase = 'run'; b.runT = 2.2; stepBar('🎉 Läuft!'); if(b.dev.type === 'robot'){ const s = SFX(); [880, 1100, 1320].forEach((f, i) => s.tone(f, .1, 'sine', .05, i*.12)); s.noise(1.8, .03, 400); } else motor(2); }
 function finishRepair(){ const b = L.bench, secs = b.t, pts = Math.max(60, 400 - b.err*30 - Math.round(secs*2)); L.score += pts; L.reps++; C.toast(`Repariert! +${pts}`, 1100); SFX().win && SFX().catch();
   b.dev.root.parent && b.dev.root.parent.remove(b.dev.root); if(b.job.c) L.done.push(b.job); else L.money += 60; L.bench = null; gauge(null); stepBar(''); nextBench(); if(L.mode === 'laden' && L.bench == null && L.view === 'werk') stepBar('Fertig! Zurück an die Theke zum Abholen 🧾'); }
 function puff(pt, col = 0xb09a70){ for(let i = 0; i < 8; i++){ const s = sprite(C.glowTex, .05, L.W); s.material = s.material.clone(); s.material.color.setHex(col); s.material.blending = T.NormalBlending; s.position.copy(L.W.worldToLocal(pt.clone())); L.sparks.push({ o: s, v: V3(rnd(-.4, .4), rnd(-.4, .4), rnd(.2, .8)), t: 0 }); } }
 function spark(pt){ const s = sprite(C.glowTex, .04, L.W); s.material = s.material.clone(); s.material.color.setHex(0xffb040); s.material.blending = T.AdditiveBlending; s.position.copy(L.W.worldToLocal(pt.clone())); L.sparks.push({ o: s, v: V3(rnd(-.8, .8), rnd(-.8, .8), rnd(.3, 1.2)), t: 0 }); }
-function ladenEnd(why){ if(!C.running) return; allOff(); const st = L.stars.length ? L.stars.reduce((a, b) => a + b, 0)/L.stars.length : 3, sterne = '⭐'.repeat(Math.max(1, Math.round(st)));
+function ladenEnd(why){ if(!C.running) return; L.markerOn = false; allOff(); const st = L.stars.length ? L.stars.reduce((a, b) => a + b, 0)/L.stars.length : 3, sterne = '⭐'.repeat(Math.max(1, Math.round(st)));
   const m = L.mode, pts = Math.max(0, Math.round(L.score + (m === 'laden' ? L.money*2 + st*100 : m === 'theke' ? st*80 : 0)));
   const b = C.best(m, pts); const sternTxt = st.toFixed(1).replace('.', ',');
   if(m === 'laden') C.end('🕛🎄', 'Feierabend!', `12:00 Uhr – Ladenschluss!<br><b>${L.reps}</b> Geräte repariert · <b>${L.money} €</b> Umsatz · Google-Bewertung <b>${sternTxt}</b> ${sterne}${L.angry ? `<br>${L.angry}× ist jemand sauer gegangen` : ''}<br>Punkte: <b>${pts}</b> · Bestleistung: <b>${b}</b><br><br>Schönes Wochenende – und frohe Weihnachten vom Spindler-Team! 🌻`);
